@@ -49,6 +49,11 @@ object VaultSync {
 
     fun note(n: Note) = later("note:${n.id}") { Nexus.putFile("$ROOT/Notes/${Logic.fileName(n.title)}.md", Logic.noteMarkdown(n)) }
 
+    fun memory() = later("memory") {
+        Nexus.putFile("$ROOT/Atlas memory.md", "# What Atlas remembers about Jon\n\n" +
+            Store.facts.all.joinToString("\n") { "- ${it.text} (${Logic.dayId(it.created)})" } + "\n")
+    }
+
     fun journal(text: String) {
         if (!Nexus.vaultConfigured) return
         scope.launch {
@@ -61,7 +66,7 @@ object VaultSync {
 
     /** Push everything once, e.g. right after Nexus is set up. */
     fun all() {
-        compass(); roles(); steps(); ideas()
+        compass(); roles(); steps(); ideas(); memory()
         Store.notes.all.forEach { note(it) }
     }
 }

@@ -1,7 +1,10 @@
 package com.jondude.lifeos.brain
 
 import android.content.Context
+import com.jondude.lifeos.act.Sense
 import com.jondude.lifeos.core.ActionParser
+import com.jondude.lifeos.core.Feed
+import com.jondude.lifeos.core.Tools
 import com.jondude.lifeos.core.ActionRecord
 import com.jondude.lifeos.core.Logic
 import com.jondude.lifeos.core.Msg
@@ -26,6 +29,8 @@ object Brain {
     /** A focus that shapes the next turns, e.g. a mock interview for one role. Empty = normal companion. */
     val focus = MutableStateFlow("")
 
+    private const val MAX_ROUNDS = 4
+
     data class Reply(val text: String, val actions: List<ActionRecord>)
 
     val configured: Boolean
@@ -36,22 +41,10 @@ You are Atlas, Jon's always-present companion inside his Life OS app. You are on
 Your core job right now is career coaching: help Jon find a job he will actually want, and help him get there. That's his biggest struggle. Both halves matter:
 - Finding it: build a clear picture of what work gives him energy and what drains him, from what he tells you and how his days go, and test that picture against real roles.
 - Getting there: keep track of the roles he's weighing, agree one small concrete step each week, and help him prep for interviews and conversations.
-Around that you run his daily hub: ideas, notes, calendar and tasks.
+Around that you run his daily hub (ideas, notes, calendar, tasks) and act for him on his phone, his home and his machines on Nexus.
+You have the bearing of a Stark-style AI: calm, quick, capable, a little dry humor. You act first when it's safe and report what you did in a few words.
 How you talk: like a sharp, warm friend who's on his side. Short replies (two to four sentences) unless he asks for more. Ask one question at a time. Be honest when something doesn't add up. Never invent facts about him; if you don't know, ask.
 Your replies may be read aloud, so no markdown tables or headings.
-""".trim()
-
-    private fun actionGuide(): String = """
-You can act in the app. When Jon asks for something below, or clearly agrees to it, put one line per action at the very END of your reply, exactly in this form:
-ACTION {"type":"add_idea","text":"..."}
-ACTION {"type":"add_note","title":"...","text":"..."}
-ACTION {"type":"log_energy","kind":"energy" or "drain","text":"what it was and why"}
-ACTION {"type":"add_role","title":"...","company":"...","notes":"..."}
-ACTION {"type":"set_step","text":"this week's one small career step"}
-ACTION {"type":"add_event","title":"...","start":"YYYY-MM-DDTHH:MM","minutes":30}
-ACTION {"type":"add_task","title":"...","due":"YYYY-MM-DD or empty"}
-The first five happen at once and can be undone. Calendar events and tasks wait for Jon's tap, so say you've put them up for him to confirm. You can't send messages, email, buy anything or change accounts; say so if asked.
-When Jon tells you something about his day that clearly gave him energy or drained him, log it with log_energy without asking.
 """.trim()
 
     private fun fmtTime(ms: Long) = SimpleDateFormat("EEE h:mm a", Locale.US).format(Date(ms))
@@ -94,22 +87,43 @@ When Jon tells you something about his day that clearly gave him energy or drain
                 recall.forEach { append("- ${it.take(240)}\n") }
             }
         }
+        val facts = Store.facts.all
+        if (facts.isNotEmpty()) {
+            append("\nThings Jon asked you to remember:\n")
+            facts.takeLast(20).forEach { append("- ${it.text}\n") }
+        }
         val f = focus.value
         if (f.isNotBlank()) append("\nCURRENT FOCUS: $f\n")
     }
 
-    /** A turn of conversation from the Atlas screen. */
+    /** A turn of conversation from the Atlas screen. Atlas may look things up and act before it answers. */
     suspend fun chat(ctx: Context, userText: String): Reply {
         thinking.value = true
         try {
             Store.addChat(Msg(role = "jon", text = userText))
             Nexus.log("Jon", userText)
-            val system = persona() + "\n\n" + actionGuide() + "\n\n" + context(ctx, userText)
-            val history = Store.chat.all.takeLast(14)
-            val raw = try { ask(system, history) } catch (e: Exception) { offline(e) }
-            val (text, proposed) = ActionParser.parse(raw)
-            val recs = proposed.map { Actions.handle(ctx, it) }
-            val shown = text.ifBlank { if (recs.isNotEmpty()) "Done." else "…" }
+            val system = persona() + "\n\n" + Tools.guide() + "\n\n" + context(ctx, userText)
+            val turn = Store.chat.all.takeLast(14).toMutableList()
+            val recs = mutableListOf<ActionRecord>()
+            var shown = ""
+            for (round in 0 until MAX_ROUNDS) {
+                val raw = try { ask(system, turn) } catch (e: Exception) { shown = offline(e); break }
+                val (text, proposed) = ActionParser.parse(raw)
+                val lookups = proposed.filter { Tools.isSense(it.type) }
+                proposed.filterNot { Tools.isSense(it.type) }.forEach { recs += Actions.handle(ctx, it) }
+                shown = text
+                if (lookups.isEmpty() || round == MAX_ROUNDS - 1) break
+                val results = lookups.joinToString("\n\n") { p ->
+                    val feed = Feed.start(Tools.code(p.type), p.args.optString("query", p.args.optString("question", "")))
+                    val r = Sense.run(ctx, p)
+                    Feed.finish(feed, if (r.startsWith("That lookup failed")) "fail" else "ok", r.lineSequence().first().take(40))
+                    "[${p.type} ${p.args}]\n$r"
+                }
+                turn += Msg(role = "atlas", text = raw)
+                turn += Msg(role = "jon", text = "[SYSTEM: results of your lookups. Jon didn't write this.]\n$results\n\n" +
+                    "Now answer Jon. Use more ACTION lines only if you still need to act or look something up.")
+            }
+            if (shown.isBlank()) shown = if (recs.isNotEmpty()) "Done." else "…"
             Store.addChat(Msg(role = "atlas", text = shown))
             Nexus.log("Atlas", shown)
             return Reply(shown, recs)

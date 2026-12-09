@@ -55,6 +55,7 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Label("life os // career", Holo.muted)
         Title("Career")
         Body("Finding work you'd actually want, then getting there. One honest log, one picture, one small step a week.", Holo.muted, 15)
         if (msg.isNotBlank()) Body(msg, Holo.amber, 15)

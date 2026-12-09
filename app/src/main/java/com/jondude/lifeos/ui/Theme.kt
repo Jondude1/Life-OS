@@ -50,7 +50,7 @@ import com.jondude.lifeos.R
 /** Stark tech: near-black glass, cyan light, cut corners, readouts in mono. */
 object Holo {
     val ground = Color(0xFF02070A)
-    val panel = Color(0xE00A1F29)
+    val panel = Color(0xCC071820)
     val fill = Color(0xFF0C2733)
     val hairline = Color(0xFF123846)
     val cyan = Color(0xFF00E5FF)
@@ -106,21 +106,17 @@ fun Title(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 fun Panel(title: String? = null, modifier: Modifier = Modifier, accent: Color = Holo.hairline, content: @Composable ColumnScope.() -> Unit) {
+    val bracket = if (accent == Holo.hairline) Holo.cyanDim else accent
     Column(
         modifier
             .fillMaxWidth()
-            .background(Holo.panel, Holo.cut)
-            .border(BorderStroke(1.dp, accent), Holo.cut)
+            .background(Brush.verticalGradient(listOf(Holo.panel, Holo.panel.copy(alpha = 0.55f))), Holo.cut)
+            .border(BorderStroke(1.dp, accent.copy(alpha = 0.7f)), Holo.cut)
+            .brackets(bracket)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (title != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(12.dp).background(Holo.cyan))
-                Spacer(Modifier.width(8.dp))
-                Label(title, Holo.cyan)
-            }
-        }
+        if (title != null) SectionHeader(title, if (accent == Holo.hairline) Holo.cyan else accent)
         content()
     }
 }

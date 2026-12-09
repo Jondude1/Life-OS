@@ -1,6 +1,7 @@
 package com.jondude.lifeos
 
 import com.jondude.lifeos.core.ActionParser
+import com.jondude.lifeos.core.Tools
 import com.jondude.lifeos.core.Idea
 import com.jondude.lifeos.core.Logic
 import com.jondude.lifeos.voice.WakeWord
@@ -71,5 +72,27 @@ class LogicTest {
         assertEquals("", WakeWord.strip("hey Atlas"))
         assertEquals("what's next", WakeWord.strip("okay atlas what's next"))
         assertNull(WakeWord.strip("I looked at the atlas yesterday"))
+    }
+
+    @Test fun toolZones() {
+        assertEquals("sense", Tools.zone("agenda"))
+        assertEquals("green", Tools.zone("open"))
+        assertEquals("green", Tools.zone("home", org.json.JSONObject().put("command", "turn off the office lights")))
+        assertEquals("amber", Tools.zone("home", org.json.JSONObject().put("command", "unlock the front door")))
+        assertEquals("amber", Tools.zone("text"))
+        assertEquals("red", Tools.zone("buy_item"))
+        assertTrue(Tools.code("buy_item").startsWith("DENIED"))
+        // every listed tool has its own feed code
+        (Tools.SENSE + Tools.GREEN + Tools.AMBER).forEach { assertTrue(it, !Tools.code(it).startsWith("DENIED")) }
+    }
+
+    @Test fun lookupsAndActsSplitFromOneReply() {
+        val (text, acts) = ActionParser.parse(
+            "Checking.\n`ACTION {\"type\":\"agenda\",\"day_offset\":1}`\n- ACTION {\"type\":\"set_timer\",\"minutes\":10}"
+        )
+        assertEquals("Checking.", text)
+        assertEquals(listOf("agenda", "set_timer"), acts.map { it.type })
+        assertTrue(Tools.isSense(acts[0].type))
+        assertEquals("Timer: 10 min", Tools.label(acts[1].type, acts[1].args))
     }
 }

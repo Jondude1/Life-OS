@@ -31,7 +31,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.identity.Identity
+import android.content.pm.PackageManager
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.jondude.lifeos.act.Home
+import com.jondude.lifeos.brain.Brain
+import com.jondude.lifeos.brain.Nexus
 import com.jondude.lifeos.core.Prefs
+import com.jondude.lifeos.hub.CalendarRepo
+import com.jondude.lifeos.ui.BootCheck
+import com.jondude.lifeos.ui.BootSequence
+import com.jondude.lifeos.ui.HudBackground
+import com.jondude.lifeos.ui.HudNav
+import com.jondude.lifeos.ui.brackets
 import com.jondude.lifeos.hub.Tasks
 import com.jondude.lifeos.ui.AtlasControl
 import com.jondude.lifeos.ui.AtlasScreen
@@ -72,6 +85,8 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.READ_CALENDAR,
             Manifest.permission.WRITE_CALENDAR,
             Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
         ))
     }
 
@@ -96,8 +111,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ctl = AtlasControl(this)
         Speaker.init(this)
-        if (savedInstanceState == null && !Prefs.sp.getBoolean("askedPerms", false)) {
-            Prefs.sp.edit().putBoolean("askedPerms", true).apply()
+        // 1.0.2 added contacts (for "text Sam") and rough location (for the weather), so ask once more.
+        if (savedInstanceState == null && !Prefs.sp.getBoolean("askedPerms2", false)) {
+            Prefs.sp.edit().putBoolean("askedPerms2", true).apply()
             askPermissions()
         }
         setContent { LifeTheme { Root() } }
@@ -136,34 +152,48 @@ class MainActivity : ComponentActivity() {
     private fun Root() {
         val upd by Updater.available.collectAsState()
         val progress by Updater.progress.collectAsState()
-        Column(Modifier.fillMaxSize().background(Holo.ground).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            upd?.let { r ->
-                Row(
-                    Modifier.fillMaxWidth().background(Holo.fill).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Body("Update ${r.tag} available", size = 15, modifier = Modifier.weight(1f))
-                    HoloButton("Update", color = Holo.green) { lifecycleScope.launch { Updater.downloadAndInstall(this@MainActivity, r) } }
-                    HoloButton("Later", color = Holo.muted) { Updater.later() }
-                }
+        var booted by remember { mutableStateOf(bootShown) }
+        Box(Modifier.fillMaxSize()) {
+            HudBackground()
+            if (!booted) {
+                BootSequence(BuildConfig.VERSION_NAME, listOf(
+                    BootCheck("NEXUS UPLINK") { Nexus.atlasConfigured && Nexus.ping() },
+                    BootCheck("NEURAL ROUTER") { Brain.configured },
+                    BootCheck("VAULT MEMORY") { Nexus.status().any { it.startsWith("Vault: connected") } },
+                    BootCheck("CALENDAR SYNC") { CalendarRepo.hasPermission(this@MainActivity) },
+                    BootCheck("HOME LINK") { Home.configured && Home.reachable() },
+                    BootCheck("VOICE SYSTEMS") { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
+                )) { bootShown = true; booted = true }
+                return@Box
             }
-            if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Holo.cyan)
-            Box(Modifier.weight(1f)) {
-                when (tab.intValue) {
-                    0 -> AtlasScreen(ctl)
-                    1 -> CareerScreen(ctl) { tab.intValue = 0 }
-                    2 -> HubScreen(ctl, tick.intValue) { askPermissions() }
-                    else -> SetupScreen({ connectGoogle() }, { askPermissions() })
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(56.dp).border(1.dp, Holo.hairline), verticalAlignment = Alignment.CenterVertically) {
-                listOf("Atlas", "Career", "Hub", "Setup").forEachIndexed { i, s ->
-                    Box(Modifier.weight(1f).fillMaxSize().clickable { tab.intValue = i }, contentAlignment = Alignment.Center) {
-                        Label(s, if (tab.intValue == i) Holo.cyan else Holo.muted)
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                upd?.let { r ->
+                    Row(
+                        Modifier.fillMaxWidth().background(Holo.fill).brackets(Holo.green).padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Body("Update ${r.tag} available", size = 15, modifier = Modifier.weight(1f))
+                        HoloButton("Update", color = Holo.green) { lifecycleScope.launch { Updater.downloadAndInstall(this@MainActivity, r) } }
+                        HoloButton("Later", color = Holo.muted) { Updater.later() }
                     }
                 }
+                if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Holo.cyan)
+                Box(Modifier.weight(1f)) {
+                    when (tab.intValue) {
+                        0 -> AtlasScreen(ctl, tick.intValue)
+                        1 -> CareerScreen(ctl) { tab.intValue = 0 }
+                        2 -> HubScreen(ctl, tick.intValue) { askPermissions() }
+                        else -> SetupScreen({ connectGoogle() }, { askPermissions() })
+                    }
+                }
+                HudNav(listOf("Core", "Career", "Hub", "Systems"), tab.intValue) { tab.intValue = it }
             }
         }
+    }
+
+    companion object {
+        /** The boot sequence plays once per launch, not on every rotation. */
+        private var bootShown = false
     }
 }

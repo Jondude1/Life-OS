@@ -64,6 +64,9 @@ object Store {
         private set
     lateinit var actions: Col<ActionRecord>
         private set
+    /** Lasting facts Jon asked Atlas to remember (stored as plain text lines). */
+    lateinit var facts: Col<Idea>
+        private set
 
     /** Atlas's written picture of what work gives Jon energy and what drains him. */
     val compass = MutableStateFlow("")
@@ -79,6 +82,7 @@ object Store {
         chat = Col<Msg>(File(dir, "chat.json"), { it.json() }, { Msg.from(it) }) { it.id }
         tasks = Col<LocalTask>(File(dir, "tasks.json"), { it.json() }, { LocalTask.from(it) }) { it.id }
         actions = Col<ActionRecord>(File(dir, "actions.json"), { it.json() }, { ActionRecord.from(it) }) { it.id }
+        facts = Col<Idea>(File(dir, "facts.json"), { it.json() }, { Idea.from(it) }) { it.id }
         compassFile = File(dir, "compass.md")
         compass.value = if (compassFile.exists()) compassFile.readText() else ""
     }

@@ -11,13 +11,18 @@ Version one of Jon's Life OS: **Atlas**, an always-present companion with career
   - Evening check-in: Atlas asks what gave you energy and what drained you, and logs it.
 - **Daily hub** (Hub tab): Today (brief, Google Calendar today and tomorrow, tasks, an idea resurfaced from your inbox), Ideas inbox with resurfacing, and Notes with dictation and summaries.
 - **Atlas speaks first**: a morning brief and an evening check-in as notifications (times in Setup).
-- **Green / Amber / Red**: Atlas saves ideas, notes, energy logs, roles and weekly steps on its own (green, undoable from "What I did today"). Calendar events and tasks wait for your tap (amber). Anything else, like sending messages, it refuses (red).
+- **Stark tech HUD** (Core tab): a boot sequence that checks every link, an arc-reactor core that shows when Atlas is listening, thinking or speaking, live telemetry (next event countdown, tasks, weekly step, weather, battery, Nexus link), and a systems feed that shows every ability Atlas uses as it uses it.
+- **Atlas acts, not just talks.** It looks things up before it answers and does things for you:
+  - *Looks up on its own*: calendar, tasks, weather, vault search and vault answers, the hub's reports, catch-me-up, open loops, the house, system status, the phone.
+  - *Does on its own* (green, undo from the digest): ideas, notes, career log, roles, weekly step, things to remember, the vault journal, opening apps, sites and settings, directions, timers, alarms, music, flashlight, reminders, research through Hermes, and Home Assistant commands like lights.
+  - *Waits for your tap* (amber): calendar events, tasks, marking tasks done, texts, calls and emails (these only open Messages, the dialer or your mail app with everything filled in; you press Send or Call), bigger Hermes jobs, and any home command that touches locks, doors or alarms.
+  - *Never* (red): buying, payments, signing anything, changing accounts.
 - **Self-updating**: every push to `main` builds a signed APK and a GitHub Release; the app checks for new releases and installs them.
 
 ## Setup
 
 1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
-2. **Brain (Nexus)**: in Setup, enter Nexus's Tailscale name or 100.x address. Atlas thinks through the ATLAS server's `/atlas/ask-claude` (Hermes on Nexus, port 8765), the same one DeskGhost and HomeGhost use. Optional fallbacks under "advanced": an Ollama URL, and a Claude API key.
+2. **Brain (Nexus)**: Systems tab. The Nexus address is filled in with the one ATLAS uses; change it if needed. Add the hub token ATLAS uses so Hermes jobs, research and hub questions work. Atlas thinks through the ATLAS server's `/atlas/ask-claude` (Hermes on Nexus, port 8765), the same one DeskGhost and HomeGhost use. Optional fallbacks under "advanced": an Ollama URL, and a Claude API key.
 3. **Memory (Obsidian vault)**: on Nexus, run the vault service from this repo:
    ```
    git clone https://github.com/Jondude1/Life-OS.git ~/Life-OS
@@ -25,7 +30,8 @@ Version one of Jon's Life OS: **Atlas**, an always-present companion with career
    ```
    It listens on port 8766, writes only inside the vault's `Life OS/` folder, and searches the whole vault so Atlas can recall things. Then tap "Save and test" and "Sync vault now" in Setup. Every chat line also lands in the vault's `Atlas/Daily/` notes through the ATLAS server.
 4. **Calendar**: allow calendar access. Life OS reads and writes the Google Calendar already synced on the phone; no extra sign-in.
-5. **Google Tasks** (optional; tasks stay on the phone until this is done): in Google Cloud Console, in any project, enable the **Google Tasks API**, set up the OAuth consent screen (External, add yourself as a test user), then create an **OAuth client ID → Android** with package `com.jondude.lifeos` and SHA-1 `B7:82:92:D7:22:20:B0:D0:A2:1C:E1:A1:CC:35:39:C2:1E:E3:4F:F1`. Then tap "Connect Google Tasks" in Setup.
+5. **Home Assistant** (optional): Systems tab. The address is filled in; paste a long-lived access token from your Home Assistant profile page.
+6. **Google Tasks** (optional; tasks stay on the phone until this is done): in Google Cloud Console, in any project, enable the **Google Tasks API**, set up the OAuth consent screen (External, add yourself as a test user), then create an **OAuth client ID → Android** with package `com.jondude.lifeos` and SHA-1 `B7:82:92:D7:22:20:B0:D0:A2:1C:E1:A1:CC:35:39:C2:1E:E3:4F:F1`. Then tap "Connect Google Tasks" in Setup.
 
 ## Vault layout
 
@@ -36,7 +42,8 @@ Life OS/
   Career/Weekly steps.md   one small step a week
   Ideas.md                 ideas inbox
   Notes/<title>.md         notes with summaries
-  Journal/<date>.md        evening check-ins
+  Journal/<date>.md        evening check-ins and Atlas's journal lines
+  Atlas memory.md          things you asked Atlas to remember
 ```
 
 ## Build

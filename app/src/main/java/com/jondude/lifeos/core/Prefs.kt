@@ -5,6 +5,10 @@ import android.content.SharedPreferences
 
 /** Settings Jon types into Setup. Nothing personal ships in the app itself. */
 object Prefs {
+    /** Jon's tailnet addresses, the same ones built into ATLAS. Tailnet-only, so useless to anyone else. */
+    const val DEFAULT_NEXUS = "100.65.202.81"
+    const val DEFAULT_HA = "http://100.68.172.113"
+
     lateinit var sp: SharedPreferences
         private set
 
@@ -15,8 +19,12 @@ object Prefs {
     private fun s(key: String, def: String = "") = sp.getString(key, def) ?: def
     private fun put(key: String, v: String) = sp.edit().putString(key, v.trim()).apply()
 
-    /** Nexus on Tailscale, e.g. "nexus" or "100.x.y.z". The two service URLs default from it. */
-    var nexusHost: String get() = s("nexusHost"); set(v) = put("nexusHost", v)
+    /** Nexus on Tailscale. Defaults to the same tailnet address ATLAS already uses, so nothing has to be typed. */
+    var nexusHost: String get() = s("nexusHost").ifBlank { DEFAULT_NEXUS }; set(v) = put("nexusHost", v)
+    /** Home Assistant on the tailnet, and a long-lived token made in its profile page. */
+    var haUrlRaw: String get() = s("haUrl").ifBlank { DEFAULT_HA }; set(v) = put("haUrl", v)
+    var haToken: String get() = s("haToken"); set(v) = put("haToken", v)
+    val haUrl: String get() = haUrlRaw.trimEnd('/')
     var atlasUrlOverride: String get() = s("atlasUrl"); set(v) = put("atlasUrl", v)
     var vaultUrlOverride: String get() = s("vaultUrl"); set(v) = put("vaultUrl", v)
     var token: String get() = s("token"); set(v) = put("token", v)

@@ -48,6 +48,8 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
     var atlasUrl by remember { mutableStateOf(Prefs.atlasUrlOverride) }
     var vaultUrl by remember { mutableStateOf(Prefs.vaultUrlOverride) }
     var token by remember { mutableStateOf(Prefs.token) }
+    var haUrl by remember { mutableStateOf(Prefs.haUrlRaw) }
+    var haToken by remember { mutableStateOf(Prefs.haToken) }
     var ollama by remember { mutableStateOf(Prefs.ollamaUrl) }
     var ollamaModel by remember { mutableStateOf(Prefs.ollamaModel) }
     var claudeKey by remember { mutableStateOf(Prefs.claudeKey) }
@@ -65,6 +67,7 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
     val sha1 = remember { signingSha1(ctx) }
 
     fun save() {
+        Prefs.haUrlRaw = haUrl; Prefs.haToken = haToken
         Prefs.nexusHost = host; Prefs.atlasUrlOverride = atlasUrl; Prefs.vaultUrlOverride = vaultUrl; Prefs.token = token
         Prefs.ollamaUrl = ollama; Prefs.ollamaModel = ollamaModel; Prefs.claudeKey = claudeKey; Prefs.claudeModel = claudeModel
         Prefs.speakReplies = speak; Prefs.wakeWord = wake
@@ -73,13 +76,14 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Title("Setup")
+        Label("life os // systems", Holo.muted)
+        Title("Systems")
 
         Panel("Brain and memory · Nexus") {
-            Body("Your Tailscale name or 100.x address for Nexus. I use the ATLAS server there (port 8765) to think through Hermes, " +
-                "and the Life OS vault service (port 8766) to keep everything in your Obsidian vault.", Holo.muted, 14)
+            Body("Atlas thinks through Hermes on the ATLAS server on Nexus (port 8765) and keeps everything in your Obsidian vault " +
+                "through the Life OS vault service (port 8766). The address is filled in with the one ATLAS uses.", Holo.muted, 14)
             HoloField(host, { host = it }, "Nexus address, e.g. nexus or 100.x.y.z")
-            HoloField(token, { token = it }, "Token (only if your server uses one)", secret = true)
+            HoloField(token, { token = it }, "Hub token (the one ATLAS uses; needed for Hermes jobs and hub questions)", secret = true)
             Label(if (showAdvanced) "hide advanced" else "advanced: other addresses and models", Holo.cyanDim,
                 Modifier.clickable { showAdvanced = !showAdvanced }.padding(vertical = 6.dp))
             if (showAdvanced) {
@@ -101,10 +105,27 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
             if (vaultResult.isNotBlank()) Label(vaultResult, Holo.muted)
         }
 
+        Panel("Home Assistant") {
+            Body("Lets Atlas run the house in plain words (\"turn off the office lights\"). Locks, doors and alarms always wait for your tap. " +
+                "Make a long-lived access token on your Home Assistant profile page and paste it here.", Holo.muted, 14)
+            HoloField(haUrl, { haUrl = it }, "Home Assistant address")
+            HoloField(haToken, { haToken = it }, "Long-lived access token", secret = true)
+            HoloButton("Save") { save() }
+        }
+
+        Panel("What Atlas can do") {
+            Body("Looks up on its own: calendar, tasks, weather, vault, hub reports, open loops, the house, system status.", size = 14)
+            Body("Does on its own (undo in the digest): ideas, notes, career log, memory, vault journal, open apps and sites, " +
+                "directions, timers, alarms, music, flashlight, reminders, research through Hermes, lights and other home commands.", size = 14)
+            Body("Waits for your tap: calendar events, tasks, texts, calls, emails (those only open the app, you press Send), " +
+                "Hermes jobs, and locks, doors or alarms.", Holo.amber, 14)
+            Body("Never: buying, payments, signing anything or changing accounts.", Holo.red, 14)
+        }
+
         Panel("Google") {
             Body(if (CalendarRepo.hasPermission(ctx)) "Calendar: using the Google Calendar already on this phone."
                 else "Calendar: not allowed yet.", size = 15)
-            if (!CalendarRepo.hasPermission(ctx)) HoloButton("Allow calendar, mic and notifications") { askPermissions() }
+            HoloButton("Allow calendar, mic, contacts, location") { askPermissions() }
             Body("Tasks: " + if (Prefs.googleTasks) gStatus.ifBlank { "connecting…" } else "kept on this phone until you connect Google Tasks.", size = 15)
             HoloButton(if (Prefs.googleTasks) "Reconnect Google Tasks" else "Connect Google Tasks") { connectGoogle() }
             Body("Google Tasks needs a one-time Android OAuth client in Google Cloud: package com.jondude.lifeos, SHA-1 below. " +

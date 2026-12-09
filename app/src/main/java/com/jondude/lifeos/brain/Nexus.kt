@@ -47,6 +47,33 @@ object Nexus {
         return out
     }
 
+    // --- The hub's other services (the ATLAS server). Some need the hub token from Systems. ---
+
+    /** Answers from what Jon's apps and systems have reported to the hub. */
+    suspend fun askHub(question: String): String =
+        Http.postJson("${Prefs.atlasUrl}/atlas/ask", JSONObject().put("question", question), auth(), 60_000).optString("answer")
+
+    /** Answers strictly from the Obsidian vault. */
+    suspend fun askVault(question: String): String {
+        val r = Http.postJson("${Prefs.atlasUrl}/atlas/ask-vault", JSONObject().put("question", question), auth(), 60_000)
+        return r.optString("answer").ifBlank { r.toString().take(600) }
+    }
+
+    suspend fun catchMeUp(): String =
+        Http.getJson("${Prefs.atlasUrl}/atlas/catch-me-up?peek=true", auth(), 60_000).optString("summary")
+
+    suspend fun openLoops(): List<String> {
+        val a = Http.getJson("${Prefs.atlasUrl}/atlas/open-loops", auth(), 10_000).optJSONArray("open_loops") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it).optString("text") }.filter { it.isNotBlank() }
+    }
+
+    /** Hands a job to Hermes on Nexus and waits for its answer (it may take minutes). */
+    suspend fun delegate(task: String): String =
+        Http.postJson("${Prefs.atlasUrl}/atlas/delegate", JSONObject().put("task", task), auth(), 10 * 60_000).optString("answer")
+
+    /** True when the hub answers at all. */
+    suspend fun ping(): Boolean = try { Http.getJson("${Prefs.atlasUrl}/atlas/status", auth(), 5_000); true } catch (e: Exception) { false }
+
     suspend fun putFile(path: String, content: String) {
         Http.request("PUT", "${Prefs.vaultUrl}/lifeos/file",
             JSONObject().put("path", path).put("content", content), auth(), 10_000)
