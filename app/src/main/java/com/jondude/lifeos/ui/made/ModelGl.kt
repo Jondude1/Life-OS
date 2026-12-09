@@ -149,9 +149,9 @@ void main(){
         val z = mesh.min[2]
         val minor = ArrayList<Float>(); val major = ArrayList<Float>()
         var x = x0
-        while (x <= x1 + step / 2) { val list = if (Math.round(x / step) % 5 == 0L) major else minor; list += listOf(x, y0, z, x, y1, z); x += step }
+        while (x <= x1 + step / 2) { val list = if (Math.round(x / step) % 5 == 0) major else minor; list += listOf(x, y0, z, x, y1, z); x += step }
         var y = y0
-        while (y <= y1 + step / 2) { val list = if (Math.round(y / step) % 5 == 0L) major else minor; list += listOf(x0, y, z, x1, y, z); y += step }
+        while (y <= y1 + step / 2) { val list = if (Math.round(y / step) % 5 == 0) major else minor; list += listOf(x0, y, z, x1, y, z); y += step }
         majorStart = minor.size / 3
         gridCount = (minor.size + major.size) / 3
         val b = ByteBuffer.allocateDirect(maxOf(gridCount, 1) * 12).order(ByteOrder.nativeOrder()).asFloatBuffer()
