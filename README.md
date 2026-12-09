@@ -20,6 +20,22 @@ Version one of Jon's Life OS: **Atlas**, an always-present companion with career
   - *Never* (red): buying, payments, signing anything, changing accounts.
 - **Self-updating**: every push to `main` builds a signed APK and a GitHub Release; the app checks for new releases and installs them.
 
+## The workshop
+
+Atlas can make things and bring them up on screen: spreadsheets, charts, documents, checklists, interactive pages
+and 3D models. Each one opens over the app when it's ready (or as a notification if the app is closed), and stays in
+Hub → Made and in the vault under `Life OS/Made/`.
+
+- **Sheets:** sort, search, totals and averages, tap a row for detail, flip to a chart.
+- **Charts:** bar, line, area and pie, tap or drag to read values.
+- **Docs and checklists:** formatted Markdown; ticks are saved.
+- **Pages:** any HTML Atlas writes, sandboxed with no network access.
+- **3D models:** orbit, pan and pinch; measure between two points with corner snapping; cut away along X, Y or Z;
+  hide parts; show overall dimensions; export STL. Built from simple shapes Atlas describes, or an STL/OBJ you import.
+
+Ask for a change from the ✦ button on anything open, or in the chat, and Atlas edits it in place (one step of undo).
+Long builds go to Hermes on Nexus in the background.
+
 ## Setup
 
 1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
