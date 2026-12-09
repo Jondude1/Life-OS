@@ -1,0 +1,96 @@
+package com.jondude.lifeos.work
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.jondude.lifeos.LifeOsApp
+import com.jondude.lifeos.MainActivity
+import com.jondude.lifeos.R
+import com.jondude.lifeos.core.Logic
+import com.jondude.lifeos.core.Prefs
+import com.jondude.lifeos.core.Store
+import com.jondude.lifeos.hub.CalendarRepo
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** Atlas speaks first: a morning brief and an evening check-in, as notifications. */
+object Proactive {
+    fun schedule(ctx: Context) {
+        val req = PeriodicWorkRequestBuilder<ProactiveWorker>(1, TimeUnit.HOURS).build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("atlas-proactive", ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    fun brief(ctx: Context): String {
+        val now = System.currentTimeMillis()
+        val c = Calendar.getInstance().apply {
+            timeInMillis = now; set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59)
+        }
+        val events = CalendarRepo.events(ctx, now, c.timeInMillis)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val hello = when { hour < 12 -> "Morning, Jon."; hour < 17 -> "Afternoon, Jon."; else -> "Evening, Jon." }
+        val parts = mutableListOf(hello)
+        parts += when {
+            !CalendarRepo.hasPermission(ctx) -> "I can't see your calendar yet."
+            events.isEmpty() -> "Nothing else on your calendar today."
+            else -> {
+                val first = events.first()
+                val t = if (first.allDay) "all day" else SimpleDateFormat("h:mm", Locale.US).format(Date(first.start))
+                "${events.size} thing${if (events.size == 1) "" else "s"} on your calendar, starting with ${first.title} at $t."
+            }
+        }
+        val step = Store.currentStep()
+        parts += when {
+            step == null -> "We haven't picked this week's career step yet. Want to choose one together?"
+            step.done -> "This week's career step is done. Nice."
+            else -> "This week's career step: ${step.text}"
+        }
+        Logic.pickResurface(Store.ideas.all, now)?.let { parts += "An idea from your inbox: ${it.text.take(120)}" }
+        return parts.joinToString(" ")
+    }
+
+    fun notify(ctx: Context, id: Int, title: String, text: String, open: String) {
+        if (ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val pi = PendingIntent.getActivity(ctx, id,
+            Intent(ctx, MainActivity::class.java).putExtra("open", open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(ctx, LifeOsApp.CHANNEL_ATLAS)
+            .setSmallIcon(R.drawable.ic_fg)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) {}
+    }
+}
+
+class ProactiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        val today = Logic.dayId(System.currentTimeMillis())
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (hour >= Prefs.briefHour && hour < Prefs.checkInHour && Prefs.lastDay("brief") != today) {
+            Prefs.markDay("brief", today)
+            Proactive.notify(ctx, 1, "Atlas", Proactive.brief(ctx), "atlas")
+        }
+        if (hour >= Prefs.checkInHour && hour < 23 && Prefs.lastDay("checkin") != today) {
+            Prefs.markDay("checkin", today)
+            Proactive.notify(ctx, 2, "Atlas check-in",
+                "How did today go? Tell me one thing that gave you energy and one that drained you.", "checkin")
+        }
+        return Result.success()
+    }
+}

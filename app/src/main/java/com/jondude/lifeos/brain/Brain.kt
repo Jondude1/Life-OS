@@ -1,0 +1,177 @@
+package com.jondude.lifeos.brain
+
+import android.content.Context
+import com.jondude.lifeos.core.ActionParser
+import com.jondude.lifeos.core.ActionRecord
+import com.jondude.lifeos.core.Logic
+import com.jondude.lifeos.core.Msg
+import com.jondude.lifeos.core.Prefs
+import com.jondude.lifeos.core.Store
+import com.jondude.lifeos.hub.CalendarRepo
+import com.jondude.lifeos.hub.Tasks
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * One brain, many models. Each request goes to the first that answers:
+ * Hermes on Nexus (Jon's own credits) -> Ollama on Nexus -> Claude with Jon's API key.
+ */
+object Brain {
+    val thinking = MutableStateFlow(false)
+    val route = MutableStateFlow("")
+    /** A focus that shapes the next turns, e.g. a mock interview for one role. Empty = normal companion. */
+    val focus = MutableStateFlow("")
+
+    data class Reply(val text: String, val actions: List<ActionRecord>)
+
+    val configured: Boolean
+        get() = Nexus.atlasConfigured || Prefs.ollamaUrl.isNotBlank() || Prefs.claudeKey.isNotBlank()
+
+    private fun persona(): String = """
+You are Atlas, Jon's always-present companion inside his Life OS app. You are one AI with many bodies (phone, glasses, earbuds, desk); right now you're in the Life OS app on his phone.
+Your core job right now is career coaching: help Jon find a job he will actually want, and help him get there. That's his biggest struggle. Both halves matter:
+- Finding it: build a clear picture of what work gives him energy and what drains him, from what he tells you and how his days go, and test that picture against real roles.
+- Getting there: keep track of the roles he's weighing, agree one small concrete step each week, and help him prep for interviews and conversations.
+Around that you run his daily hub: ideas, notes, calendar and tasks.
+How you talk: like a sharp, warm friend who's on his side. Short replies (two to four sentences) unless he asks for more. Ask one question at a time. Be honest when something doesn't add up. Never invent facts about him; if you don't know, ask.
+Your replies may be read aloud, so no markdown tables or headings.
+""".trim()
+
+    private fun actionGuide(): String = """
+You can act in the app. When Jon asks for something below, or clearly agrees to it, put one line per action at the very END of your reply, exactly in this form:
+ACTION {"type":"add_idea","text":"..."}
+ACTION {"type":"add_note","title":"...","text":"..."}
+ACTION {"type":"log_energy","kind":"energy" or "drain","text":"what it was and why"}
+ACTION {"type":"add_role","title":"...","company":"...","notes":"..."}
+ACTION {"type":"set_step","text":"this week's one small career step"}
+ACTION {"type":"add_event","title":"...","start":"YYYY-MM-DDTHH:MM","minutes":30}
+ACTION {"type":"add_task","title":"...","due":"YYYY-MM-DD or empty"}
+The first five happen at once and can be undone. Calendar events and tasks wait for Jon's tap, so say you've put them up for him to confirm. You can't send messages, email, buy anything or change accounts; say so if asked.
+When Jon tells you something about his day that clearly gave him energy or drained him, log it with log_energy without asking.
+""".trim()
+
+    private fun fmtTime(ms: Long) = SimpleDateFormat("EEE h:mm a", Locale.US).format(Date(ms))
+
+    /** Everything Atlas should know right now, built fresh each turn. */
+    private suspend fun context(ctx: Context, userText: String): String = buildString {
+        val now = System.currentTimeMillis()
+        append("Now: ${SimpleDateFormat("EEEE MMMM d yyyy, h:mm a", Locale.US).format(Date(now))}\n")
+
+        val events = CalendarRepo.events(ctx, now - 60 * 60_000L, now + 2 * 24 * 60 * 60_000L)
+        append("\nCalendar, next two days:\n")
+        if (events.isEmpty()) append("- nothing (or calendar not allowed yet)\n")
+        events.take(12).forEach { append("- ${if (it.allDay) "all day " + SimpleDateFormat("EEE", Locale.US).format(Date(it.start)) else fmtTime(it.start)}: ${it.title}\n") }
+
+        val tasks = Tasks.items.value
+        append("\nOpen tasks:\n")
+        if (tasks.isEmpty()) append("- none\n")
+        tasks.take(10).forEach { append("- ${it.title}${if (it.due.isNotBlank()) " (due ${it.due})" else ""}\n") }
+
+        append("\nCareer compass (Atlas's picture so far):\n")
+        append(Store.compass.value.ifBlank { "not written yet" }.take(1500)).append("\n")
+        val en = Store.energy.all.sortedByDescending { it.created }.take(12)
+        if (en.isNotEmpty()) {
+            append("Recent energy log:\n")
+            en.forEach { append("- ${Logic.dayId(it.created)} ${if (it.kind == "drain") "DRAIN" else "ENERGY"}: ${it.text}\n") }
+        }
+        val roles = Store.roles.all.filter { it.status != "passed" }
+        append("\nRoles he's weighing:\n")
+        if (roles.isEmpty()) append("- none tracked yet\n")
+        roles.forEach { append("- ${it.title}${if (it.company.isNotBlank()) " at ${it.company}" else ""} [${it.status}] ${it.notes.take(160)}\n") }
+        val step = Store.currentStep()
+        append("\nThis week's step: ${step?.let { it.text + if (it.done) " (done)" else " (not done yet)" } ?: "none set yet"}\n")
+        val openIdeas = Store.ideas.all.count { it.status == "open" }
+        append("Ideas inbox: $openIdeas open\n")
+
+        if (userText.isNotBlank()) {
+            val recall = Nexus.search(userText, 6)
+            if (recall.isNotEmpty()) {
+                append("\nFrom Jon's Obsidian vault (may be relevant):\n")
+                recall.forEach { append("- ${it.take(240)}\n") }
+            }
+        }
+        val f = focus.value
+        if (f.isNotBlank()) append("\nCURRENT FOCUS: $f\n")
+    }
+
+    /** A turn of conversation from the Atlas screen. */
+    suspend fun chat(ctx: Context, userText: String): Reply {
+        thinking.value = true
+        try {
+            Store.addChat(Msg(role = "jon", text = userText))
+            Nexus.log("Jon", userText)
+            val system = persona() + "\n\n" + actionGuide() + "\n\n" + context(ctx, userText)
+            val history = Store.chat.all.takeLast(14)
+            val raw = try { ask(system, history) } catch (e: Exception) { offline(e) }
+            val (text, proposed) = ActionParser.parse(raw)
+            val recs = proposed.map { Actions.handle(ctx, it) }
+            val shown = text.ifBlank { if (recs.isNotEmpty()) "Done." else "…" }
+            Store.addChat(Msg(role = "atlas", text = shown))
+            Nexus.log("Atlas", shown)
+            return Reply(shown, recs)
+        } finally {
+            thinking.value = false
+        }
+    }
+
+    /** A one-off job (compass picture, weekly step, note summary). Throws if no brain answers. */
+    suspend fun complete(ctx: Context, task: String): String {
+        thinking.value = true
+        try {
+            val system = persona() + "\n\n" + context(ctx, "")
+            return ask(system, listOf(Msg(role = "jon", text = task))).let { ActionParser.parse(it).first }
+        } finally {
+            thinking.value = false
+        }
+    }
+
+    private fun offline(e: Exception): String =
+        if (!configured) "I'm not connected to a brain yet. Open Setup and add Nexus's address (or an Ollama URL or a Claude key), and I'll be able to think with you."
+        else "I can't reach my brain right now (${e.message?.take(80)}). Your notes, ideas and career log still save on the phone."
+
+    private suspend fun ask(system: String, history: List<Msg>): String {
+        val errors = mutableListOf<String>()
+        if (Nexus.atlasConfigured) try {
+            val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+            history.forEach { msgs.put(JSONObject().put("role", if (it.role == "jon") "user" else "assistant").put("content", it.text)) }
+            val r = Nexus.ask(msgs)
+            if (r.isNotBlank()) { route.value = "Hermes on Nexus"; return r }
+        } catch (e: Exception) { errors += "Nexus: ${e.message?.take(60)}" }
+
+        if (Prefs.ollamaUrl.isNotBlank()) try {
+            val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+            history.forEach { msgs.put(JSONObject().put("role", if (it.role == "jon") "user" else "assistant").put("content", it.text)) }
+            val r = Http.postJson("${Prefs.ollamaUrl.trimEnd('/')}/api/chat",
+                JSONObject().put("model", Prefs.ollamaModel).put("messages", msgs).put("stream", false), timeoutMs = 120_000)
+            val t = r.optJSONObject("message")?.optString("content").orEmpty().trim()
+            if (t.isNotBlank()) { route.value = "Ollama (${Prefs.ollamaModel})"; return t }
+        } catch (e: Exception) { errors += "Ollama: ${e.message?.take(60)}" }
+
+        if (Prefs.claudeKey.isNotBlank()) try {
+            val msgs = JSONArray()
+            var lastRole = ""
+            history.dropWhile { it.role != "jon" }.forEach {
+                val role = if (it.role == "jon") "user" else "assistant"
+                if (role == lastRole) {
+                    val prev = msgs.getJSONObject(msgs.length() - 1)
+                    prev.put("content", prev.getString("content") + "\n" + it.text)
+                } else msgs.put(JSONObject().put("role", role).put("content", it.text))
+                lastRole = role
+            }
+            val r = Http.postJson("https://api.anthropic.com/v1/messages",
+                JSONObject().put("model", Prefs.claudeModel).put("max_tokens", 1024).put("system", system).put("messages", msgs),
+                mapOf("x-api-key" to Prefs.claudeKey, "anthropic-version" to "2023-06-01"), 90_000)
+            val content = r.optJSONArray("content")
+            val sb = StringBuilder()
+            if (content != null) for (i in 0 until content.length()) sb.append(content.getJSONObject(i).optString("text"))
+            if (sb.isNotBlank()) { route.value = "Claude"; return sb.toString().trim() }
+        } catch (e: Exception) { errors += "Claude: ${e.message?.take(60)}" }
+
+        route.value = "offline"
+        throw Exception(if (errors.isEmpty()) "no brain set up" else errors.joinToString("; "))
+    }
+}

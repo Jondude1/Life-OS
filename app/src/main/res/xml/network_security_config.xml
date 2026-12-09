@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Nexus, Ollama and the vault service are reached over Tailscale at plain-HTTP addresses that
+  Jon types into Setup (a MagicDNS name or a 100.x address). Android blocks cleartext by default,
+  and those addresses aren't known when the app is built, so cleartext is allowed here.
+  Everything public (GitHub, Google, Anthropic) is HTTPS anyway.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,46 @@
+# Life OS
+
+Version one of Jon's Life OS: **Atlas**, an always-present companion with career coaching at its core, plus a **daily hub** for ideas, notes, calendar and tasks. The brain runs on Nexus, the memory is the Obsidian vault on Nexus, and the app updates itself.
+
+## What's in version one
+
+- **Atlas** (Atlas tab): talk or type. Tap the orb to talk; tap it again to stop Atlas speaking. After Atlas answers a spoken question it listens for your reply, so you can just keep talking. Optional wake word: say "Atlas, …" while the app is open. Set Life OS as your phone's assistant app and the assistant gesture opens Atlas listening.
+- **Career coach** (Career tab):
+  - *Finding it*: log what gave you energy and what drained you, then "Find the pattern" has Atlas write the picture of the work that fits you. "Test fit" holds a role up against that picture.
+  - *Getting there*: track the roles you're weighing, set one small step each week (Atlas can suggest one), and "Prep with Atlas" runs a mock interview for a role.
+  - Evening check-in: Atlas asks what gave you energy and what drained you, and logs it.
+- **Daily hub** (Hub tab): Today (brief, Google Calendar today and tomorrow, tasks, an idea resurfaced from your inbox), Ideas inbox with resurfacing, and Notes with dictation and summaries.
+- **Atlas speaks first**: a morning brief and an evening check-in as notifications (times in Setup).
+- **Green / Amber / Red**: Atlas saves ideas, notes, energy logs, roles and weekly steps on its own (green, undoable from "What I did today"). Calendar events and tasks wait for your tap (amber). Anything else, like sending messages, it refuses (red).
+- **Self-updating**: every push to `main` builds a signed APK and a GitHub Release; the app checks for new releases and installs them.
+
+## Setup
+
+1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
+2. **Brain (Nexus)**: in Setup, enter Nexus's Tailscale name or 100.x address. Atlas thinks through the ATLAS server's `/atlas/ask-claude` (Hermes on Nexus, port 8765), the same one DeskGhost and HomeGhost use. Optional fallbacks under "advanced": an Ollama URL, and a Claude API key.
+3. **Memory (Obsidian vault)**: on Nexus, run the vault service from this repo:
+   ```
+   git clone https://github.com/Jondude1/Life-OS.git ~/Life-OS
+   LIFEOS_VAULT=/path/to/your/vault bash ~/Life-OS/nexus/install.sh
+   ```
+   It listens on port 8766, writes only inside the vault's `Life OS/` folder, and searches the whole vault so Atlas can recall things. Then tap "Save and test" and "Sync vault now" in Setup. Every chat line also lands in the vault's `Atlas/Daily/` notes through the ATLAS server.
+4. **Calendar**: allow calendar access. Life OS reads and writes the Google Calendar already synced on the phone; no extra sign-in.
+5. **Google Tasks** (optional; tasks stay on the phone until this is done): in Google Cloud Console, in any project, enable the **Google Tasks API**, set up the OAuth consent screen (External, add yourself as a test user), then create an **OAuth client ID → Android** with package `com.jondude.lifeos` and SHA-1 `B7:82:92:D7:22:20:B0:D0:A2:1C:E1:A1:CC:35:39:C2:1E:E3:4F:F1`. Then tap "Connect Google Tasks" in Setup.
+
+## Vault layout
+
+```
+Life OS/
+  Career/Compass.md        what gives you energy, what drains you, Atlas's picture
+  Career/Roles.md          roles you're weighing, by status
+  Career/Weekly steps.md   one small step a week
+  Ideas.md                 ideas inbox
+  Notes/<title>.md         notes with summaries
+  Journal/<date>.md        evening check-ins
+```
+
+## Build
+
+GitHub Actions (`.github/workflows/build.yml`) runs the unit tests, builds the release APK signed with the permanent key in `keystore/`, and publishes `LifeOS-v1.0.<run>.apk` as the latest release. The repo has to stay public for the in-app updater to see releases.
+
+Fonts: Rajdhani and Space Mono, both under the SIL Open Font License 1.1 (see FONT-LICENSE.txt).

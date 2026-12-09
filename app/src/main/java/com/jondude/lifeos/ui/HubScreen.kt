@@ -1,0 +1,269 @@
+package com.jondude.lifeos.ui
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.jondude.lifeos.brain.Brain
+import com.jondude.lifeos.brain.VaultSync
+import com.jondude.lifeos.core.Idea
+import com.jondude.lifeos.core.Logic
+import com.jondude.lifeos.core.Note
+import com.jondude.lifeos.core.Store
+import com.jondude.lifeos.hub.CalendarRepo
+import com.jondude.lifeos.hub.Event
+import com.jondude.lifeos.hub.Tasks
+import com.jondude.lifeos.work.Proactive
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun HubScreen(ctl: AtlasControl, tick: Int, askCalendar: () -> Unit) {
+    var sub by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 14.dp, top = 10.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Title("Hub", Modifier.weight(1f))
+            listOf("Today", "Ideas", "Notes").forEachIndexed { i, s ->
+                Label(s, if (sub == i) Holo.cyan else Holo.muted, Modifier.clickable { sub = i }.padding(8.dp))
+            }
+        }
+        when (sub) {
+            0 -> TodayTab(tick, askCalendar)
+            1 -> IdeasTab(ctl)
+            else -> NotesTab(ctl)
+        }
+    }
+}
+
+private fun dayStart(offsetDays: Int): Long = Calendar.getInstance().apply {
+    add(Calendar.DAY_OF_YEAR, offsetDays)
+    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+@Composable
+private fun EventRow(e: Event) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label(if (e.allDay) "all day" else SimpleDateFormat("h:mm a", Locale.US).format(Date(e.start)), Holo.cyanDim,
+            Modifier.width(78.dp))
+        Column(Modifier.weight(1f)) {
+            Body(e.title, size = 16)
+            if (e.location.isNotBlank()) Body(e.location, Holo.muted, 13)
+        }
+    }
+}
+
+@Composable
+private fun TodayTab(tick: Int, askCalendar: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tasks by Tasks.items.collectAsState()
+    val taskStatus by Tasks.status.collectAsState()
+    val ideas by Store.ideas.items.collectAsState()
+    var refresh by remember { mutableIntStateOf(0) }
+    var newTask by remember { mutableStateOf("") }
+    var newEvent by remember { mutableStateOf("") }
+    var eventMsg by remember { mutableStateOf("") }
+    val hasCal = CalendarRepo.hasPermission(ctx)
+    val events = remember(tick, refresh, hasCal) { CalendarRepo.events(ctx, dayStart(0), dayStart(2)) }
+    val brief = remember(tick, refresh, hasCal) { Proactive.brief(ctx) }
+    LaunchedEffect(tick, refresh) { Tasks.refresh(ctx) }
+    val now = System.currentTimeMillis()
+    val resurfaced = remember(ideas.size, tick) { Logic.pickResurface(ideas, now) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Label(SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date()), Holo.cyan)
+        Panel("Brief") { Body(brief, size = 16) }
+
+        Panel("Calendar · today and tomorrow") {
+            if (!hasCal) {
+                Body("Allow calendar access so I can read and add to your Google Calendar.", Holo.muted, 15)
+                HoloButton("Allow calendar") { askCalendar() }
+            } else {
+                val tomorrow = dayStart(1)
+                val today = events.filter { it.start < tomorrow }
+                val next = events.filter { it.start >= tomorrow }
+                Label("Today")
+                if (today.isEmpty()) Body("Nothing.", Holo.muted, 15)
+                today.forEach { EventRow(it) }
+                Label("Tomorrow")
+                if (next.isEmpty()) Body("Nothing.", Holo.muted, 15)
+                next.forEach { EventRow(it) }
+                Spacer(Modifier.height(4.dp))
+                HoloField(newEvent, { newEvent = it }, "Add an event or reminder")
+                HoloButton("Pick a time", enabled = newEvent.isNotBlank()) {
+                    val c = Calendar.getInstance()
+                    DatePickerDialog(ctx, { _, y, m, d ->
+                        TimePickerDialog(ctx, { _, h, min ->
+                            val start = Calendar.getInstance().apply { set(y, m, d, h, min, 0) }.timeInMillis
+                            val id = CalendarRepo.addEvent(ctx, newEvent.trim(), start, 30)
+                            eventMsg = if (id != null) "Added to your calendar." else "I couldn't find a calendar to write to."
+                            if (id != null) newEvent = ""
+                            refresh++
+                        }, (c.get(Calendar.HOUR_OF_DAY) + 1) % 24, 0, false).show()
+                    }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
+                }
+                if (eventMsg.isNotBlank()) Body(eventMsg, Holo.cyanDim, 14)
+            }
+        }
+
+        Panel("Tasks") {
+            if (tasks.isEmpty()) Body("Nothing open.", Holo.muted, 15)
+            tasks.forEach { t ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Label("○", Holo.cyan, Modifier.clickable { scope.launch { Tasks.complete(ctx, t) } }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Body(t.title, size = 16)
+                        if (t.due.isNotBlank()) Label("due ${t.due}", Holo.muted)
+                    }
+                    if (!t.google) Label("phone", Holo.muted)
+                }
+            }
+            HoloField(newTask, { newTask = it }, "New task")
+            HoloButton("Add task", enabled = newTask.isNotBlank()) {
+                val t = newTask.trim(); newTask = ""
+                scope.launch { Tasks.add(ctx, t) }
+            }
+            if (taskStatus.isNotBlank()) Label(taskStatus, Holo.muted)
+        }
+
+        if (resurfaced != null) {
+            Panel("From your ideas inbox", accent = Holo.cyanDim) {
+                Body(resurfaced.text, size = 17)
+                Label("captured ${Logic.dayId(resurfaced.created)}", Holo.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HoloButton("Keep", color = Holo.green) { Store.ideas.upsert(resurfaced.copy(status = "kept", lastSurfaced = now)); VaultSync.ideas() }
+                    HoloButton("Later") { Store.ideas.upsert(resurfaced.copy(lastSurfaced = now)) }
+                    HoloButton("Drop", color = Holo.muted) { Store.ideas.upsert(resurfaced.copy(status = "dropped", lastSurfaced = now)); VaultSync.ideas() }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun IdeasTab(ctl: AtlasControl) {
+    val ideas by Store.ideas.items.collectAsState()
+    val listening by ctl.listener.listening.collectAsState()
+    var text by remember { mutableStateOf("") }
+    var showKept by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Panel("Capture") {
+            HoloField(text, { text = it }, "An idea, any size", singleLine = false)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HoloButton("Save", enabled = text.isNotBlank()) { Store.ideas.add(Idea(text = text.trim())); text = ""; VaultSync.ideas() }
+                HoloButton(if (listening) "Listening…" else "Dictate", color = Holo.cyanDim) {
+                    ctl.listener.listen { heard -> if (!heard.isNullOrBlank()) text = (text + " " + heard).trim() }
+                }
+            }
+            Body("I'll bring older ideas back on the Today screen when they've had time to settle.", Holo.muted, 14)
+        }
+        val open = ideas.filter { it.status == "open" }.sortedByDescending { it.created }
+        Panel("Inbox · ${open.size}") {
+            if (open.isEmpty()) Body("Empty.", Holo.muted, 15)
+            open.forEach { i ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Body(i.text, size = 16)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Label(Logic.dayId(i.created), Holo.muted)
+                        Label("keep", Holo.green, Modifier.clickable { Store.ideas.upsert(i.copy(status = "kept")); VaultSync.ideas() }.padding(6.dp))
+                        Label("drop", Holo.muted, Modifier.clickable { Store.ideas.upsert(i.copy(status = "dropped")); VaultSync.ideas() }.padding(6.dp))
+                    }
+                }
+            }
+        }
+        val kept = ideas.filter { it.status == "kept" }.sortedByDescending { it.created }
+        if (kept.isNotEmpty()) {
+            HoloButton(if (showKept) "Hide kept" else "Kept ideas · ${kept.size}", color = Holo.muted) { showKept = !showKept }
+            if (showKept) Panel("Kept") { kept.forEach { Body("· ${it.text}", size = 15) } }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun NotesTab(ctl: AtlasControl) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val notes by Store.notes.items.collectAsState()
+    val thinking by Brain.thinking.collectAsState()
+    val listening by ctl.listener.listening.collectAsState()
+    var editing by remember { mutableStateOf<Note?>(null) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val cur = editing
+        if (cur == null) {
+            HoloButton("New note") { editing = Note(title = "", body = ""); title = ""; body = ""; msg = "" }
+            if (notes.isEmpty()) Body("No notes yet. Dictate one after a meeting and I'll summarize it.", Holo.muted, 15)
+            notes.sortedByDescending { it.updated }.forEach { n ->
+                Panel(modifier = Modifier.clickable { editing = n; title = n.title; body = n.body; msg = "" }) {
+                    Body(n.title.ifBlank { "Untitled" }, size = 18)
+                    Label(Logic.dayId(n.updated), Holo.muted)
+                    Body(n.summary.ifBlank { n.body.take(140) }, Holo.muted, 14)
+                }
+            }
+        } else {
+            Panel("Note") {
+                HoloField(title, { title = it }, "Title")
+                HoloField(body, { body = it }, "Write or dictate", singleLine = false, minLines = 8)
+                if (cur.summary.isNotBlank()) { Label("Summary"); Body(cur.summary, Holo.cyanDim, 15) }
+                if (msg.isNotBlank()) Body(msg, Holo.amber, 14)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HoloButton("Save") {
+                        val n = cur.copy(title = title.trim().ifBlank { "Note ${Logic.dayId(System.currentTimeMillis())}" }, body = body,
+                            updated = System.currentTimeMillis())
+                        Store.notes.upsert(n); VaultSync.note(n); editing = null
+                    }
+                    HoloButton(if (listening) "Listening…" else "Dictate", color = Holo.cyanDim) {
+                        ctl.listener.listen { heard -> if (!heard.isNullOrBlank()) body = (body + if (body.isBlank()) "" else " ").plus(heard) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HoloButton(if (thinking) "Thinking…" else "Summarize", enabled = !thinking && body.isNotBlank()) {
+                        scope.launch {
+                            try {
+                                val s = Brain.complete(ctx, "Summarize this note in 2 to 4 short sentences, then list any action items " +
+                                    "as '- ' lines. No preamble.\n\nTitle: $title\n\n$body")
+                                val n = cur.copy(title = title.trim().ifBlank { "Note ${Logic.dayId(System.currentTimeMillis())}" },
+                                    body = body, summary = s, updated = System.currentTimeMillis())
+                                Store.notes.upsert(n); VaultSync.note(n); editing = n; msg = ""
+                            } catch (e: Exception) { msg = "I couldn't reach my brain: ${e.message?.take(80)}" }
+                        }
+                    }
+                    HoloButton("Delete", color = Holo.red) { Store.notes.remove(cur.id); editing = null }
+                    HoloButton("Back", color = Holo.muted) { editing = null }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
