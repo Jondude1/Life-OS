@@ -113,12 +113,14 @@ Your replies may be read aloud, so no markdown tables or headings.
                 proposed.filterNot { Tools.isSense(it.type) }.forEach { recs += Actions.handle(ctx, it) }
                 shown = text
                 if (lookups.isEmpty() || round == MAX_ROUNDS - 1) break
-                val results = lookups.joinToString("\n\n") { p ->
+                val parts = mutableListOf<String>()
+                for (p in lookups) {
                     val feed = Feed.start(Tools.code(p.type), p.args.optString("query", p.args.optString("question", "")))
                     val r = Sense.run(ctx, p)
                     Feed.finish(feed, if (r.startsWith("That lookup failed")) "fail" else "ok", r.lineSequence().first().take(40))
-                    "[${p.type} ${p.args}]\n$r"
+                    parts += "[${p.type} ${p.args}]\n$r"
                 }
+                val results = parts.joinToString("\n\n")
                 turn += Msg(role = "atlas", text = raw)
                 turn += Msg(role = "jon", text = "[SYSTEM: results of your lookups. Jon didn't write this.]\n$results\n\n" +
                     "Now answer Jon. Use more ACTION lines only if you still need to act or look something up.")
