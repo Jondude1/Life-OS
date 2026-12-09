@@ -11,7 +11,8 @@ Version one of Jon's Life OS: **Atlas**, an always-present companion with career
   - Evening check-in: Atlas asks what gave you energy and what drained you, and logs it.
 - **Daily hub** (Hub tab): Today (brief, Google Calendar today and tomorrow, tasks, an idea resurfaced from your inbox), Ideas inbox with resurfacing, and Notes with dictation and summaries.
 - **Atlas speaks first**: a morning brief and an evening check-in as notifications (times in Setup).
-- **Stark tech HUD** (Core tab): a boot sequence that checks every link, an arc-reactor core that shows when Atlas is listening, thinking or speaking, live telemetry (next event countdown, tasks, weekly step, weather, battery, Nexus link), and a systems feed that shows every ability Atlas uses as it uses it.
+- **Apple calm, Stark light** (Core tab): true black with glass cards, Inter for reading and Rajdhani for titles, spring animations and haptics. Core opens on a greeting, the arc reactor (cyan at rest, green listening, amber thinking), anything waiting on your OK, Atlas's latest word with its live steps, and swipeable glance widgets (next up, weather, tasks, this week's step, ideas, activity). The full conversation and the activity log open as sheets; a floating command bar and tab bar sit at the bottom.
+- **Screenshots on every push**: CI renders each screen with sample data and puts the PNGs on the `screenshots` branch.
 - **Atlas acts, not just talks.** It looks things up before it answers and does things for you:
   - *Looks up on its own*: calendar, tasks, weather, vault search and vault answers, the hub's reports, catch-me-up, open loops, the house, system status, the phone.
   - *Does on its own* (green, undo from the digest): ideas, notes, career log, roles, weekly step, things to remember, the vault journal, opening apps, sites and settings, directions, timers, alarms, music, flashlight, reminders, research through Hermes, and Home Assistant commands like lights.
