@@ -95,7 +95,11 @@ class OrbitCamera {
         val c = mesh.center
         tx = c[0]; ty = c[1]; tz = c[2]
         radius = mesh.radius
-        dist = radius / sin((fov / 2) * PI.toFloat() / 180f) * 1.08f
+        // Fit the narrower of the two directions, so a tall phone screen still shows the whole width.
+        val halfV = (fov / 2) * PI.toFloat() / 180f
+        val aspect = if (height > 1f) width / height else 1f
+        val halfH = kotlin.math.atan(kotlin.math.tan(halfV) * aspect)
+        dist = radius / sin(minOf(halfV, halfH)) * 1.12f
         yaw = -55f; pitch = 24f
     }
 

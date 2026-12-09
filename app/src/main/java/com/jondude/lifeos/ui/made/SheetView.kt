@@ -145,7 +145,7 @@ fun SheetView(spec: SheetSpec) {
                                     val text = when {
                                         c in numeric -> {
                                             val vals = rows.mapNotNull { Specs.parseNumber(it.getOrElse(c) { "" }) }
-                                            if (vals.isEmpty()) "" else Specs.fmt(Math.round((if (avg) vals.average() else vals.sum()) * 100) / 100.0)
+                                            if (vals.isEmpty()) "" else styled(if (avg) vals.average() else vals.sum(), rows.map { it.getOrElse(c) { "" } })
                                         }
                                         c == 0 -> label
                                         else -> ""
@@ -180,4 +180,15 @@ fun SheetView(spec: SheetSpec) {
             }
         }
     }
+}
+
+/** A total or average written the way the column writes its numbers: same currency sign or percent, with thousands commas. */
+fun styled(v: Double, samples: List<String>): String {
+    val first = samples.firstOrNull { Specs.parseNumber(it) != null }?.trim().orEmpty()
+    val prefix = first.takeWhile { it in "$€£¥" }
+    val suffix = if (first.endsWith("%")) "%" else ""
+    val whole = samples.all { s -> Specs.parseNumber(s)?.let { it == Math.floor(it) } ?: true }
+    val body = if (whole && v == Math.floor(v)) "%,d".format(java.util.Locale.US, v.toLong())
+        else "%,.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
+    return (if (v < 0) "-" else "") + prefix + body.removePrefix("-") + suffix
 }

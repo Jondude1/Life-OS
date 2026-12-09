@@ -175,7 +175,7 @@ fun ModelView(m: Made, gl: Boolean, header: @Composable () -> Unit, askBar: @Com
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wPx = with(density) { maxWidth.toPx() }; val hPx = with(density) { maxHeight.toPx() }
-            LaunchedEffect(wPx, hPx) { scene.cam.width = wPx; scene.cam.height = hPx; commit() }
+            LaunchedEffect(wPx, hPx) { scene.cam.width = wPx; scene.cam.height = hPx; scene.cam.fit(mesh); viewName = 0; commit() }
             if (gl) AndroidView(factory = { modelSurface(it, scene).also { scene.commit() } }, modifier = Modifier.fillMaxSize())
             else SoftModel(scene, frame, Modifier.fillMaxSize())
 
