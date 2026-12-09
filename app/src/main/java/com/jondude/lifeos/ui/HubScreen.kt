@@ -51,13 +51,14 @@ fun HubScreen(ctl: AtlasControl, tick: Int, askCalendar: () -> Unit) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             ScreenHeader("Daily hub", "Hub")
             Spacer(Modifier.height(8.dp))
-            Segmented(listOf("Today", "Ideas", "Notes"), sub, Modifier.fillMaxWidth()) { sub = it }
+            Segmented(listOf("Today", "Ideas", "Notes", "Made"), sub, Modifier.fillMaxWidth()) { sub = it }
         }
         androidx.compose.animation.Crossfade(sub, label = "hub") { tab ->
             when (tab) {
                 0 -> TodayTab(tick, askCalendar)
                 1 -> IdeasTab(ctl)
-                else -> NotesTab(ctl)
+                2 -> NotesTab(ctl)
+                else -> com.jondude.lifeos.ui.made.MadeLibrary()
             }
         }
     }

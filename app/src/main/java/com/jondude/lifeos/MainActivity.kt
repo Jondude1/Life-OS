@@ -74,6 +74,11 @@ import com.jondude.lifeos.ui.LifeTheme
 import com.jondude.lifeos.ui.SetupScreen
 import com.jondude.lifeos.update.Updater
 import com.jondude.lifeos.voice.Speaker
+import com.jondude.lifeos.make.Workshop
+import com.jondude.lifeos.ui.made.MadeScreen
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -150,17 +155,20 @@ class MainActivity : ComponentActivity() {
             }
             i?.getStringExtra("open") == "checkin" -> { tab.intValue = 0; window.decorView.post { ctl.startCheckIn() } }
             i?.getStringExtra("open") == "atlas" -> tab.intValue = 0
+            i?.getStringExtra("open")?.startsWith("made:") == true -> Workshop.showing.value = i.getStringExtra("open")!!.removePrefix("made:")
         }
     }
 
     override fun onResume() {
         super.onResume()
         tick.intValue++
+        Workshop.foreground = true
         ctl.onResume()
         lifecycleScope.launch { Updater.check() }
     }
 
     override fun onPause() {
+        Workshop.foreground = false
         ctl.onPause()
         super.onPause()
     }
@@ -172,6 +180,9 @@ class MainActivity : ComponentActivity() {
         val progress by Updater.progress.collectAsState()
         var booted by remember { mutableStateOf(bootShown) }
         val imeOpen = WindowInsets.isImeVisible
+        val showing by Workshop.showing.collectAsState()
+        var lastShown by remember { mutableStateOf<String?>(null) }
+        if (showing != null) lastShown = showing
         Box(Modifier.fillMaxSize()) {
             HudBackground()
             AnimatedContent(booted, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(350)) }, label = "boot") { ready ->
@@ -229,6 +240,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            // Anything Atlas made slides up over the app, wherever Jon is.
+            AnimatedVisibility(showing != null && booted, enter = fadeIn(tween(200)) + slideInVertically(tween(320)) { it / 6 },
+                exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 6 }) {
+                lastShown?.let { id ->
+                    Box(Modifier.fillMaxSize().background(Holo.ground)) {
+                        MadeScreen(id, onClose = { Workshop.showing.value = null }, onAsk = { ctl.send(it) })
+                    }
+                }
+            }
+            BackHandler(showing != null) { Workshop.showing.value = null }
         }
     }
 

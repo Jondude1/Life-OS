@@ -92,6 +92,7 @@ Your replies may be read aloud, so no markdown tables or headings.
             append("\nThings Jon asked you to remember:\n")
             facts.takeLast(20).forEach { append("- ${it.text}\n") }
         }
+        append(com.jondude.lifeos.make.Workshop.context())
         val f = focus.value
         if (f.isNotBlank()) append("\nCURRENT FOCUS: $f\n")
     }
@@ -110,10 +111,14 @@ Your replies may be read aloud, so no markdown tables or headings.
                 val raw = try { ask(system, turn) } catch (e: Exception) { shown = offline(e); break }
                 val (text, proposed) = ActionParser.parse(raw)
                 val lookups = proposed.filter { Tools.isSense(it.type) }
-                proposed.filterNot { Tools.isSense(it.type) }.forEach { recs += Actions.handle(ctx, it) }
+                val acted = proposed.filterNot { Tools.isSense(it.type) }.map { Actions.handle(ctx, it) }
+                recs += acted
                 shown = text
-                if (lookups.isEmpty() || round == MAX_ROUNDS - 1) break
+                // A make that failed (bad or missing content) goes back to Atlas so it can fix it in the same turn.
+                val failedMakes = acted.filter { it.state == "failed" && it.payload.contains("\"type\":\"make\"") }
+                if ((lookups.isEmpty() && failedMakes.isEmpty()) || round == MAX_ROUNDS - 1) break
                 val parts = mutableListOf<String>()
+                failedMakes.forEach { parts += "[make failed] ${it.label}. Send the make again with the content in the right format." }
                 for (p in lookups) {
                     val feed = Feed.start(Tools.code(p.type), p.args.optString("query", p.args.optString("question", "")))
                     val r = Sense.run(ctx, p)
@@ -179,7 +184,7 @@ Your replies may be read aloud, so no markdown tables or headings.
                 lastRole = role
             }
             val r = Http.postJson("https://api.anthropic.com/v1/messages",
-                JSONObject().put("model", Prefs.claudeModel).put("max_tokens", 1024).put("system", system).put("messages", msgs),
+                JSONObject().put("model", Prefs.claudeModel).put("max_tokens", 8192).put("system", system).put("messages", msgs),
                 mapOf("x-api-key" to Prefs.claudeKey, "anthropic-version" to "2023-06-01"), 90_000)
             val content = r.optJSONArray("content")
             val sb = StringBuilder()

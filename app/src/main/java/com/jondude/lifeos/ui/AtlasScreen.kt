@@ -123,6 +123,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val jobs by Jobs.running.collectAsState()
     val nexus by Links.nexus.collectAsState()
     val ideas by Store.ideas.items.collectAsState()
+    val made by Store.made.items.collectAsState()
     var input by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -213,6 +214,22 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             // ── Atlas's latest word
             LatestCard(lastJon, lastAtlas, thinking, feed, onOpen = { sheet = Sheet.CHAT })
 
+            // ── What Atlas made lately
+            val recentMade = made.sortedByDescending { it.updated }.take(3)
+            if (recentMade.isNotEmpty()) {
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Made for you", color = Holo.cyan, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                            modifier = Modifier.weight(1f))
+                        Text("${made.size} in Hub  ›", color = Holo.text2, fontFamily = Holo.sans, fontSize = 13.sp)
+                    }
+                    recentMade.forEachIndexed { i, m ->
+                        if (i > 0) Hairline()
+                        com.jondude.lifeos.ui.made.MadeRow(m) { com.jondude.lifeos.make.Workshop.showing.value = m.id }
+                    }
+                }
+            }
+
             // ── At a glance
             Label("At a glance", modifier = Modifier.padding(start = 4.dp, top = 2.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -246,6 +263,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 "Weather" to "What's the weather doing?",
                 "Tomorrow" to "Get me ready for tomorrow.",
                 "Career" to "Where am I on the job search this week, and what's the next move?",
+                "Make" to "Make me something useful from what you know about my week, and show it to me.",
                 "Check-in" to "",
                 "House" to "How's the house?",
             ).forEach { (n, q) ->

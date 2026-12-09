@@ -54,6 +54,13 @@ object VaultSync {
             Store.facts.all.joinToString("\n") { "- ${it.text} (${Logic.dayId(it.created)})" } + "\n")
     }
 
+    /** Things Atlas made, under "Life OS/Made/": Markdown to read, and the page itself for pages. */
+    fun made(m: com.jondude.lifeos.make.Made) = later("made:${m.id}") {
+        val name = Logic.fileName(m.title)
+        Nexus.putFile("$ROOT/Made/$name.md", com.jondude.lifeos.make.Workshop.vaultMarkdown(m))
+        if (m.kind == com.jondude.lifeos.make.Kind.PAGE) Nexus.putFile("$ROOT/Made/$name.html", com.jondude.lifeos.make.Specs.page(m.specJson).html)
+    }
+
     fun journal(text: String) {
         if (!Nexus.vaultConfigured) return
         scope.launch {
@@ -68,5 +75,6 @@ object VaultSync {
     fun all() {
         compass(); roles(); steps(); ideas(); memory()
         Store.notes.all.forEach { note(it) }
+        Store.made.all.forEach { made(it) }
     }
 }

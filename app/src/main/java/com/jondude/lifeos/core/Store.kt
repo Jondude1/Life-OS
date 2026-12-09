@@ -67,6 +67,9 @@ object Store {
     /** Lasting facts Jon asked Atlas to remember (stored as plain text lines). */
     lateinit var facts: Col<Idea>
         private set
+    /** Things Atlas made: sheets, models, docs, charts, checklists, pages. */
+    lateinit var made: Col<com.jondude.lifeos.make.Made>
+        private set
 
     /** Atlas's written picture of what work gives Jon energy and what drains him. */
     val compass = MutableStateFlow("")
@@ -83,6 +86,8 @@ object Store {
         tasks = Col<LocalTask>(File(dir, "tasks.json"), { it.json() }, { LocalTask.from(it) }) { it.id }
         actions = Col<ActionRecord>(File(dir, "actions.json"), { it.json() }, { ActionRecord.from(it) }) { it.id }
         facts = Col<Idea>(File(dir, "facts.json"), { it.json() }, { Idea.from(it) }) { it.id }
+        made = Col<com.jondude.lifeos.make.Made>(File(dir, "made.json"), { it.json() }, { com.jondude.lifeos.make.Made.from(it) }) { it.id }
+        com.jondude.lifeos.make.Workshop.init(ctx)
         compassFile = File(dir, "compass.md")
         compass.value = if (compassFile.exists()) compassFile.readText() else ""
     }

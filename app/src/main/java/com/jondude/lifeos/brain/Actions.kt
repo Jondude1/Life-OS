@@ -18,6 +18,10 @@ import com.jondude.lifeos.core.Store
 import com.jondude.lifeos.core.Tools
 import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.hub.Tasks
+import com.jondude.lifeos.make.Kind
+import com.jondude.lifeos.make.SpecError
+import com.jondude.lifeos.make.Workshop
+import com.jondude.lifeos.work.Proactive
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -101,10 +105,37 @@ object Actions {
                 else Outcome("remind:$id")
             }
             "research" -> { Jobs.research(ctx, a.optString("topic")); Outcome(note = "running on Nexus") }
+            "make" -> make(ctx, a)
+            "show_made" -> {
+                val m = Workshop.find(a.optString("title").ifBlank { a.optString("id") })
+                if (m == null) Outcome(ok = false, note = "nothing made by that name")
+                else { if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff), m.title, "Tap to open it.", "made:${m.id}"); Outcome(note = m.title) }
+            }
             "home" -> Home.command(a.optString("command")).let { r ->
                 Outcome(ok = !r.startsWith("Couldn't") && !r.contains("isn't connected") && !r.contains("couldn't do"), note = r.take(48))
             }
             else -> Outcome(ok = false)
+        }
+    }
+
+    /** Makes (or replaces) a thing in the workshop and brings it up. With only a request, Hermes builds it in the background. */
+    private fun make(ctx: Context, a: JSONObject): Outcome {
+        val kind = a.optString("kind")
+        val title = a.optString("title").ifBlank { a.optString("name") }
+        val replaces = a.optString("replaces").ifBlank { a.optString("replace") }
+        val content = Workshop.content(a)
+        if (a.optString("request").isNotBlank() && content.length() == 0) {
+            Jobs.make(ctx, kind, title, a.optString("request"), replaces)
+            return Outcome(note = "building on Nexus")
+        }
+        return try {
+            val (m, edited) = Workshop.make(kind, title, a, replaces = replaces)
+            VaultSync.made(m)
+            if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff),
+                "Atlas made: ${m.title}", "${Kind.noun(m.kind).replaceFirstChar { it.uppercase() }} · ${m.summary}. Tap to open it.", "made:${m.id}")
+            Outcome("made:${m.id}", note = if (edited) "v${m.version}" else m.summary)
+        } catch (e: SpecError) {
+            Outcome(ok = false, note = e.message.orEmpty())
         }
     }
 
@@ -159,6 +190,7 @@ object Actions {
             "fact" -> { Store.facts.remove(id); VaultSync.memory() }
             "remind" -> Reminders.cancel(ctx, id)
             "torch" -> Phone.torch(ctx, false)
+            "made" -> Workshop.undo(id)
             "event" -> id.toLongOrNull()?.let { CalendarRepo.deleteEvent(ctx, it) }
             "gtask", "task" -> Tasks.delete(ctx, rec.undoRef)
         }

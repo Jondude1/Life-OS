@@ -7,6 +7,8 @@ import com.jondude.lifeos.core.Proposed
 import com.jondude.lifeos.core.Store
 import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.hub.Tasks
+import com.jondude.lifeos.make.Kind
+import com.jondude.lifeos.make.Workshop
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -34,6 +36,11 @@ object Sense {
                 "home_state" -> Home.summary()
                 "phone_status" -> Phone.status(ctx)
                 "memory" -> Store.facts.all.let { if (it.isEmpty()) "Nothing saved yet." else it.joinToString("\n") { "- ${it.text}" } }
+                "made" -> Workshop.recent(20).let { r ->
+                    if (r.isEmpty()) "You haven't made anything yet." else r.joinToString("\n") { "- ${Kind.noun(it.kind)} \"${it.title}\" (${it.summary})" }
+                }
+                "read_made" -> Workshop.find(a.optString("title").ifBlank { a.optString("id") })?.let { Workshop.describe(it) }
+                    ?: "Nothing made by that name."
                 else -> "Unknown lookup."
             }
         } catch (e: Exception) {

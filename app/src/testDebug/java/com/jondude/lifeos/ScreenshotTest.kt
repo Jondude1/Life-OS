@@ -36,6 +36,10 @@ import com.jondude.lifeos.ui.LifeTheme
 import com.jondude.lifeos.ui.SetupScreen
 import com.jondude.lifeos.ui.TabBar
 import com.jondude.lifeos.ui.TabGlyph
+import com.jondude.lifeos.make.Workshop
+import com.jondude.lifeos.ui.made.MadeLibrary
+import com.jondude.lifeos.ui.made.MadeScreen
+import org.json.JSONObject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -85,6 +89,35 @@ class ScreenshotTest {
         val a = Feed.start("CALENDAR.QUERY", "tomorrow"); Feed.finish(a, "ok", "2 events")
         val b = Feed.start("REMINDER.SET", "9:30 look over the role"); Feed.finish(b, "ok")
         Feed.note("CALENDAR.ADD", "Recruiter call", "wait")
+        seedMade()
+    }
+
+    private val made = mutableMapOf<String, String>()
+
+    private fun seedMade() {
+        Store.made.replaceAll(emptyList())
+        fun mk(key: String, kind: String, title: String, json: String) {
+            made[key] = Workshop.make(kind, title, JSONObject().put("content", JSONObject(json))).first.id
+        }
+        mk("sheet", "sheet", "Workbench lights compared", """{"columns":["Light","Lumens","Length","Price","Plug-in"],
+            "rows":[["T5 linkable 6-pack","2,200","4 ft","$42","Yes"],["LED shop light","5,000","4 ft","$36","Yes"],
+            ["2-light strip","4,000","4 ft","$58","No"],["LED bar","1,500","2 ft","$29","Yes"],
+            ["Wraparound 4 ft","4,400","4 ft","$31","No"],["Linkable 3 ft","3,200","3 ft","$24","Yes"]],
+            "notes":"Sample data for the screenshot."}""")
+        mk("chart", "chart", "Spending by month", """{"chart":"bar","labels":["Jul","Aug","Sep","Oct","Nov","Dec"],
+            "series":[{"name":"Groceries","values":[420,390,455,410,480,300]},{"name":"Eating out","values":[180,240,150,210,260,120]}],
+            "unit":"$"}""")
+        mk("doc", "doc", "Workbench lighting plan", """{"markdown":"# Workbench lighting plan\n\nTwo **4 ft LED strips** over the bench and one at the back wall gives even light with no shadows on the vise.\n\n## What to buy\n\n- 3 × LED shop lights\n- 1 × 6-outlet power strip with switch\n- Ceiling hooks and chain\n\n> Mount the lights about 30 in above the bench top.\n\n| Item | Cost |\n|---|---|\n| Lights | $108 |\n| Strip and hooks | $22 |\n"}""")
+        mk("list", "checklist", "Saturday garage job", """{"sections":[{"title":"Before","items":["[x] Measure the bench","Buy lights and hooks","Charge the drill"]},
+            {"title":"On the day","items":[{"text":"Find the joists","note":"Stud finder in the red bin"},"Hang the chains","Mount and plug in"]}]}""")
+        mk("model", "model", "Workbench", """{"units":"in","parts":[
+            {"name":"Top","shape":"box","size":[72,30,1.5],"pos":[0,0,35.25],"color":"#C8A27A"},
+            {"name":"Leg FL","shape":"box","size":[3.5,3.5,34.5],"pos":[-33,-11.5,17.25],"color":"#8E6B4A"},
+            {"name":"Leg FR","shape":"box","size":[3.5,3.5,34.5],"pos":[33,-11.5,17.25],"color":"#8E6B4A"},
+            {"name":"Leg BL","shape":"box","size":[3.5,3.5,34.5],"pos":[-33,11.5,17.25],"color":"#8E6B4A"},
+            {"name":"Leg BR","shape":"box","size":[3.5,3.5,34.5],"pos":[33,11.5,17.25],"color":"#8E6B4A"},
+            {"name":"Shelf","shape":"box","size":[66,26,0.75],"pos":[0,0,8],"color":"#B08B63"},
+            {"name":"Vise screw","shape":"cylinder","size":[1.2,10],"pos":[-30,-17,33],"rot":[90,0,0],"color":"#9AA4AE"}]}""")
     }
 
     private fun shot(name: String, advanceMs: Long = 1200, content: @Composable () -> Unit) {
@@ -128,6 +161,13 @@ class ScreenshotTest {
     @Test fun systems() {
         shot("4-systems") { WithTabs(3) { SetupScreen({}, {}) } }
     }
+
+    @Test fun madeSheet() { shot("5-made-sheet") { MadeScreen(made["sheet"]!!, {}, {}, gl = false) } }
+    @Test fun madeChart() { shot("5b-made-chart") { MadeScreen(made["chart"]!!, {}, {}, gl = false) } }
+    @Test fun madeDoc() { shot("5c-made-doc") { MadeScreen(made["doc"]!!, {}, {}, gl = false) } }
+    @Test fun madeChecklist() { shot("5d-made-checklist") { MadeScreen(made["list"]!!, {}, {}, gl = false) } }
+    @Test fun madeModel() { shot("5e-made-model") { MadeScreen(made["model"]!!, {}, {}, gl = false) } }
+    @Test fun madeLibrary() { shot("5f-made-library") { WithTabs(2) { MadeLibrary() } } }
 
     @Test fun boot() {
         shot("0-boot", advanceMs = 2600) {

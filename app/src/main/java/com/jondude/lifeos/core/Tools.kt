@@ -14,11 +14,12 @@ import org.json.JSONObject
 object Tools {
     val SENSE = setOf(
         "agenda", "tasks", "weather", "vault_search", "ask_vault", "ask_hub", "catch_me_up",
-        "open_loops", "systems", "home_state", "phone_status", "memory",
+        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made",
     )
     val GREEN = setOf(
         "add_idea", "add_note", "log_energy", "add_role", "set_step", "remember", "vault_note",
         "open", "navigate", "set_timer", "set_alarm", "media", "flashlight", "remind", "research", "home",
+        "make", "show_made",
     )
     val AMBER = setOf("add_event", "add_task", "complete_task", "text", "call", "email", "hermes_job")
 
@@ -49,6 +50,10 @@ object Tools {
         "home_state" -> "HOME.SCAN"
         "phone_status" -> "DEVICE.STATUS"
         "memory" -> "MEMORY.READ"
+        "made" -> "WORKSHOP.LIST"
+        "read_made" -> "WORKSHOP.READ"
+        "make" -> "WORKSHOP.BUILD"
+        "show_made" -> "WORKSHOP.OPEN"
         "add_idea" -> "IDEAS.WRITE"
         "add_note" -> "NOTES.WRITE"
         "log_energy" -> "COMPASS.LOG"
@@ -101,6 +106,9 @@ object Tools {
         "call" -> "Call ${a.optString("to")} (opens the dialer, you press Call)"
         "email" -> "Email ${a.optString("to")}: ${a.optString("subject")} (opens your mail app, you press Send)"
         "hermes_job" -> "Hand to Hermes: ${a.optString("task").take(140)}"
+        "make" -> (if (a.optString("replaces").isNotBlank()) "Updated" else if (a.optString("request").isNotBlank()) "Building" else "Made") +
+            " ${com.jondude.lifeos.make.Kind.noun(com.jondude.lifeos.make.Specs.kindOf(a.optString("kind"), a))}: ${a.optString("title").ifBlank { a.optString("replaces") }}"
+        "show_made" -> "Brought up: ${a.optString("title")}"
         else -> "Asked to ${type.replace('_', ' ')}, which Atlas won't do"
     }
 
@@ -140,6 +148,21 @@ WAIT FOR JON'S TAP (put them up and say they're ready for his OK):
 add_event {title, start: "YYYY-MM-DDTHH:MM", minutes}; add_task {title, due: "YYYY-MM-DD" or ""}; complete_task {title}
 text {to, message}; call {to}; email {to, subject, body} - these only open the composer or dialer, Jon presses Send or Call
 hermes_job {task} - hand a bigger multi-step job to Hermes on Nexus
+
+MAKE THINGS AND SHOW THEM (Jon's workshop; whatever you make opens on his screen right away and is kept in his Made library and vault):
+make {kind, title, ...content} - kinds and their content:
+  sheet: ${com.jondude.lifeos.make.Specs.format("sheet")}
+  chart: ${com.jondude.lifeos.make.Specs.format("chart")}
+  doc: ${com.jondude.lifeos.make.Specs.format("doc")}
+  checklist: ${com.jondude.lifeos.make.Specs.format("checklist")}
+  page: ${com.jondude.lifeos.make.Specs.format("page")}
+  model: ${com.jondude.lifeos.make.Specs.format("model")}
+  To change something you made, send make again with "replaces": "<its title>" and the full new content.
+  When the content needs research you can't do in this reply (prices, specs, listings, comparisons), send make {kind, title, request: "exactly what to find and how to lay it out"} with no content: Hermes researches it in the background and it pops up when ready. If you already have the facts (from a lookup or what Jon said), put them in directly.
+  Pick the kind that shows it best: numbers to compare -> sheet or chart; a plan, report or guide -> doc; things to tick off -> checklist; a physical object -> model; anything interactive or visual that fits none of these (a calculator, timeline, diagram, floor plan, quiz) -> page.
+  The JSON may run over many lines. Real data only: never invent prices, specs or facts; say in notes where they came from.
+show_made {title} - bring something you made back up on screen
+made {} - list what you've made; read_made {title} - read one back before changing or discussing it
 
 You never buy anything, move money, sign anything or change account settings. Say so if asked.
 Be proactive within these: if Jon says "I'm heading to the office", offer directions; if he mentions something that gave him energy or drained him, log it without asking; if a question needs his calendar or vault, look it up instead of guessing.
