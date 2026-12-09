@@ -143,7 +143,7 @@ private fun TodayTab(tick: Int, askCalendar: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Body(t.title, size = 16)
-                        if (t.due.isNotBlank()) Label("due ${t.due}", Holo.muted)
+                        if (t.due.isNotBlank()) Body("Due ${t.due}", Holo.text2, 13)
                     }
                     if (!t.google) Pill("On phone", Holo.text2)
                 }

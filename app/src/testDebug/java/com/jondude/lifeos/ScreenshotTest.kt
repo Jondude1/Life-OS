@@ -108,6 +108,13 @@ class ScreenshotTest {
         shot("1-core") { WithTabs(0) { AtlasScreen(ctl, 0) } }
     }
 
+    /** The whole Core screen on a tall canvas, to see everything below the fold. */
+    @Test @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
+    fun coreFull() {
+        val ctl = AtlasControl(rule.activity)
+        shot("1b-core-full") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+    }
+
     @Test fun career() {
         val ctl = AtlasControl(rule.activity)
         shot("2-career") { WithTabs(1) { CareerScreen(ctl) {} } }

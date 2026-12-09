@@ -164,7 +164,7 @@ fun ArcReactor(size: Dp, state: CoreState, level: Float, modifier: Modifier = Mo
         // comet ring: a sweep of light chasing around
         rotate(spin, c) {
             val rr = r * 0.79f
-            drawArc(Brush.sweepGradient(listOf(Color.Transparent, color.copy(alpha = 0.15f), color), c), 0f, 300f, false,
+            drawArc(Brush.sweepGradient(listOf(Color.Transparent, color.copy(alpha = 0.2f), color), c), 0f, 300f, false,
                 Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(3.5f, cap = StrokeCap.Round))
         }
         ring(c, r * 0.71f, color.copy(alpha = 0.55f), -spin * 0.7f, 6, 38f, 2.5f)
@@ -191,8 +191,11 @@ fun ArcReactor(size: Dp, state: CoreState, level: Float, modifier: Modifier = Mo
             drawPath(p, color.copy(alpha = 0.40f), style = Stroke(1.6f))
         }
         drawCircle(color.copy(alpha = 0.35f), r * 0.45f, c, style = Stroke(1f))
-        val core = r * (0.19f + 0.09f * lvl + 0.025f * pulse)
-        drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0.9f), color, color.copy(alpha = 0f)), c, core * 2f), core * 2f, c)
+        // the core: a crisp white centre, a coloured rim, then a soft halo
+        val core = r * (0.15f + 0.07f * lvl + 0.02f * pulse)
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.55f), color.copy(alpha = 0f)), c, core * 2.3f), core * 2.3f, c)
+        drawCircle(Brush.radialGradient(0f to Color.White, 0.55f to Color.White.copy(alpha = 0.95f), 0.8f to color, 1f to color.copy(alpha = 0.0f),
+            center = c, radius = core * 1.15f), core * 1.15f, c)
     }
 }
 

@@ -156,8 +156,9 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // ── Greeting
@@ -168,14 +169,15 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusChip(when (nexus) { true -> "Nexus online"; false -> "Nexus offline"; null -> "Connecting" }, nexus)
                 if (wake) StatusChip("Listening for “Atlas”", true)
-                StatusChip("${Phone.battery(ctx)}%", Phone.battery(ctx) > 20)
+                val batt = Phone.battery(ctx)
+                if (batt in 0..100) StatusChip("Battery $batt%", batt > 20)
                 if (jobs > 0) StatusChip(if (jobs == 1) "1 job running" else "$jobs jobs running", null)
             }
 
             // ── The reactor
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.pressable(scaleTo = 0.95f) { ctl.talk() }, contentAlignment = Alignment.Center) {
-                    ArcReactor(212.dp, state, if (listening) level else 0.3f)
+                    ArcReactor(200.dp, state, if (listening) level else 0.3f)
                 }
                 Spacer(Modifier.height(6.dp))
                 val caption = when (state) {
@@ -229,7 +231,11 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 Glance("Ideas", Holo.purple, "${ideas.count { it.status == "open" }}", "in your inbox")
                 Glance("Activity", Holo.cyan, "$doneToday", "done for you today") { sheet = Sheet.ACTIVITY }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(24.dp))
+        }
+        // soft fade where the content slides under the command bar
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
         }
 
         // ── Suggestions and the command bar
@@ -270,7 +276,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
 
 private fun greeting(now: Long): String {
     val hr = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
-    return when (hr) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..21 -> "Good evening"; else -> "Late night" }
+    return when (hr) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..23 -> "Good evening"; else -> "Up late" }
 }
 
 private fun countdown(ms: Long): String {

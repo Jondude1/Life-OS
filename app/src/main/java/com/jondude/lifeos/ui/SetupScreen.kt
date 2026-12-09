@@ -1,5 +1,6 @@
 package com.jondude.lifeos.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import android.content.Context
 import android.content.pm.PackageManager
@@ -78,12 +79,24 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Settings", "Systems")
+        var link by remember { mutableStateOf<Boolean?>(null) }
+        var house by remember { mutableStateOf<Boolean?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            link = Nexus.atlasConfigured && Nexus.ping()
+            house = if (com.jondude.lifeos.act.Home.configured) com.jondude.lifeos.act.Home.reachable() else false
+        }
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatusChip(when (link) { true -> "Nexus online"; false -> "Nexus offline"; null -> "Nexus…" }, link)
+            StatusChip(when (house) { true -> "Home online"; false -> "Home not set up"; null -> "Home…" }, if (house == false) null else house)
+            StatusChip(if (CalendarRepo.hasPermission(ctx)) "Calendar on" else "Calendar off", CalendarRepo.hasPermission(ctx))
+            StatusChip(if (Prefs.googleTasks) "Google Tasks on" else "Tasks on phone", if (Prefs.googleTasks) true else null)
+        }
 
         Panel("Brain and memory · Nexus") {
-            Body("Atlas thinks through Hermes on the ATLAS server on Nexus (port 8765) and keeps everything in your Obsidian vault " +
-                "through the Life OS vault service (port 8766). The address is filled in with the one ATLAS uses.", Holo.muted, 14)
+            Body("Atlas thinks through Hermes on Nexus and keeps everything in your Obsidian vault. The address is the one ATLAS uses.",
+                Holo.text2, 14)
             HoloField(host, { host = it }, "Nexus address, e.g. nexus or 100.x.y.z")
-            HoloField(token, { token = it }, "Hub token (the one ATLAS uses; needed for Hermes jobs and hub questions)", secret = true)
+            HoloField(token, { token = it }, "Hub token (from ATLAS)", secret = true)
             Body(if (showAdvanced) "Hide advanced" else "Advanced: other addresses and models  ›", Holo.cyan, 14,
                 Modifier.clickable { showAdvanced = !showAdvanced }.padding(vertical = 6.dp))
             if (showAdvanced) {
@@ -113,8 +126,8 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         }
 
         Panel("Home Assistant") {
-            Body("Lets Atlas run the house in plain words (\"turn off the office lights\"). Locks, doors and alarms always wait for your tap. " +
-                "Make a long-lived access token on your Home Assistant profile page and paste it here.", Holo.muted, 14)
+            Body("Run the house in plain words. Locks, doors and alarms always wait for your tap. " +
+                "The token comes from your Home Assistant profile page.", Holo.text2, 14)
             HoloField(haUrl, { haUrl = it }, "Home Assistant address")
             HoloField(haToken, { haToken = it }, "Long-lived access token", secret = true)
             HoloButton("Save") { save() }
