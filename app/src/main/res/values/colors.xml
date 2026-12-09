@@ -1,4 +1,4 @@
 <resources>
-    <color name="ground">#FF02070A</color>
-    <color name="cyan">#FF00E5FF</color>
+    <color name="ground">#FF000000</color>
+    <color name="cyan">#FF3DDCFF</color>
 </resources>

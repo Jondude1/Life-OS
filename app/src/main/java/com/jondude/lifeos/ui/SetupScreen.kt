@@ -1,5 +1,6 @@
 package com.jondude.lifeos.ui
 
+import androidx.compose.foundation.layout.width
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
@@ -75,16 +76,15 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         checkHour.toIntOrNull()?.let { Prefs.checkInHour = it }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label("life os // systems", Holo.muted)
-        Title("Systems")
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Settings", "Systems")
 
         Panel("Brain and memory · Nexus") {
             Body("Atlas thinks through Hermes on the ATLAS server on Nexus (port 8765) and keeps everything in your Obsidian vault " +
                 "through the Life OS vault service (port 8766). The address is filled in with the one ATLAS uses.", Holo.muted, 14)
             HoloField(host, { host = it }, "Nexus address, e.g. nexus or 100.x.y.z")
             HoloField(token, { token = it }, "Hub token (the one ATLAS uses; needed for Hermes jobs and hub questions)", secret = true)
-            Label(if (showAdvanced) "hide advanced" else "advanced: other addresses and models", Holo.cyanDim,
+            Body(if (showAdvanced) "Hide advanced" else "Advanced: other addresses and models  ›", Holo.cyan, 14,
                 Modifier.clickable { showAdvanced = !showAdvanced }.padding(vertical = 6.dp))
             if (showAdvanced) {
                 HoloField(atlasUrl, { atlasUrl = it }, "ATLAS server URL (default http://<nexus>:8765)")
@@ -95,13 +95,20 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
                 HoloField(claudeModel, { claudeModel = it }, "Claude model")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HoloButton("Save and test") {
+                HoloButton("Save and test", filled = true) {
                     save()
                     scope.launch { statusLines = listOf("Checking…"); statusLines = Nexus.status() }
                 }
                 HoloButton("Sync vault now", color = Holo.cyanDim) { save(); VaultSync.all() }
             }
-            statusLines.forEach { Body(it, if (it.contains("can't") || it.contains("no ")) Holo.amber else Holo.green, 14) }
+            statusLines.forEach { l ->
+                val bad = l.contains("can't") || l.contains("no ")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusChip(if (bad) "Check" else "OK", if (bad) null else true)
+                    Spacer(Modifier.width(8.dp))
+                    Body(l, Holo.text, 14)
+                }
+            }
             if (vaultResult.isNotBlank()) Label(vaultResult, Holo.muted)
         }
 
@@ -134,14 +141,9 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         }
 
         Panel("Voice") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Body("Speak replies", modifier = Modifier.weight(1f))
-                HoloButton(if (speak) "On" else "Off", color = if (speak) Holo.cyan else Holo.muted) { speak = !speak; Prefs.speakReplies = speak }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Body("Listen for \"Atlas\" while the app is open", modifier = Modifier.weight(1f))
-                HoloButton(if (wake) "On" else "Off", color = if (wake) Holo.cyan else Holo.muted) { wake = !wake; Prefs.wakeWord = wake }
-            }
+            SwitchRow("Speak replies", "Atlas answers out loud", speak) { speak = it; Prefs.speakReplies = it }
+            Hairline()
+            SwitchRow("Wake word", "Listen for \"Atlas\" while the app is open", wake) { wake = it; Prefs.wakeWord = it }
             Body("You can also set Life OS as your assistant app, so the assistant gesture opens Atlas listening.", Holo.muted, 13)
         }
 

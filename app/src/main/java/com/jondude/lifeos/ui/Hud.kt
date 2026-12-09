@@ -1,28 +1,45 @@
 package com.jondude.lifeos.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,7 +71,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Corner brackets, the HUD's signature frame. */
+/** Corner brackets, the HUD's signature frame (used sparingly now). */
 fun Modifier.brackets(color: Color = Holo.cyanDim, len: Dp = 12.dp, width: Dp = 1.5.dp): Modifier = drawBehind {
     val l = len.toPx(); val w = width.toPx()
     fun corner(x: Float, y: Float, dx: Float, dy: Float) {
@@ -64,42 +82,40 @@ fun Modifier.brackets(color: Color = Holo.cyanDim, len: Dp = 12.dp, width: Dp = 
     corner(0f, size.height, 1f, -1f); corner(size.width, size.height, -1f, -1f)
 }
 
-/** "01 // COMPASS ───────" */
+/** A quiet section caption with a fading rule. */
 @Composable
-fun SectionHeader(title: String, color: Color = Holo.cyan, index: String? = null) {
+fun SectionHeader(title: String, color: Color = Holo.text2, index: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).background(color, CircleShape))
-        Spacer(Modifier.width(8.dp))
-        if (index != null) { Label("$index //", Holo.muted); Spacer(Modifier.width(6.dp)) }
+        if (index != null) { Label(index, Holo.text3); Spacer(Modifier.width(6.dp)) }
         Label(title, color)
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.6f), Color.Transparent))))
+        Box(Modifier.weight(1f).height(0.5.dp).background(Brush.horizontalGradient(listOf(Holo.stroke, Color.Transparent))))
     }
 }
 
-/** The ground everything sits on: a faint grid, a slow scan line and a vignette. */
+/**
+ * The ground: true black, a soft cyan light above where the reactor sits, a hint of indigo,
+ * and a faint dot grid that fades out as it goes down. Calm, but it is still a suit's display.
+ */
 @Composable
 fun HudBackground(modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "bg")
-    val scan by t.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "scan")
+    val breathe by t.animateFloat(0.85f, 1f, infiniteRepeatable(tween(6000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
     Canvas(modifier.fillMaxSize()) {
         drawRect(Holo.ground)
-        val step = 28.dp.toPx()
-        var x = 0f
-        while (x < size.width) { drawLine(Holo.cyan.copy(alpha = 0.035f), Offset(x, 0f), Offset(x, size.height), 1f); x += step }
-        var y = 0f
-        while (y < size.height) { drawLine(Holo.cyan.copy(alpha = 0.035f), Offset(0f, y), Offset(size.width, y), 1f); y += step }
-        // brighter dots at every fourth crossing
-        x = 0f
-        while (x < size.width) {
-            y = 0f
-            while (y < size.height) { drawCircle(Holo.cyan.copy(alpha = 0.12f), 1.4f, Offset(x, y)); y += step * 4 }
-            x += step * 4
+        val w = size.width; val h = size.height
+        drawCircle(Brush.radialGradient(listOf(Holo.cyan.copy(alpha = 0.16f * breathe), Color.Transparent),
+            Offset(w * 0.5f, h * 0.16f), w * 0.85f), w * 0.85f, Offset(w * 0.5f, h * 0.16f))
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF5E5CE6).copy(alpha = 0.10f), Color.Transparent),
+            Offset(w * 1.0f, h * 0.0f), w * 0.7f), w * 0.7f, Offset(w * 1.0f, 0f))
+        val step = 22.dp.toPx()
+        var y = step / 2
+        while (y < h * 0.55f) {
+            val a = 0.07f * (1f - y / (h * 0.55f))
+            var x = step / 2
+            while (x < w) { drawCircle(Color.White.copy(alpha = a), 1.1f, Offset(x, y)); x += step }
+            y += step
         }
-        val sy = scan * size.height
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Holo.cyan.copy(alpha = 0.06f), Color.Transparent), sy - 60f, sy + 60f),
-            Offset(0f, sy - 60f), Size(size.width, 120f))
-        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), center, size.maxDimension * 0.75f))
     }
 }
 
@@ -107,52 +123,61 @@ fun HudBackground(modifier: Modifier = Modifier) {
 enum class CoreState { IDLE, LISTENING, THINKING, SPEAKING, WAKE }
 
 /**
- * The arc reactor: a tick ring, counter-rotating segment rings, a voice ring and a glowing core.
- * Cyan when idle, green while listening, amber while thinking, bright while speaking.
+ * The arc reactor: a slow tick ring, a comet ring that sweeps, segment rings, a voice ring and a glowing core.
+ * Cyan at rest, green while listening, amber while thinking, bright while speaking.
  */
 @Composable
 fun ArcReactor(size: Dp, state: CoreState, level: Float, modifier: Modifier = Modifier) {
-    val color = when (state) {
+    val target = when (state) {
         CoreState.LISTENING -> Holo.green
         CoreState.THINKING -> Holo.amber
         else -> Holo.cyan
     }
+    val color by androidx.compose.animation.animateColorAsState(target, tween(500), label = "rc")
     val t = rememberInfiniteTransition(label = "reactor")
-    val speed = when (state) { CoreState.THINKING -> 1800; CoreState.SPEAKING, CoreState.LISTENING -> 4200; else -> 14000 }
+    val speed = when (state) { CoreState.THINKING -> 1400; CoreState.SPEAKING, CoreState.LISTENING -> 3600; else -> 9000 }
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(speed, easing = LinearEasing)), label = "spin")
-    val slow by t.animateFloat(0f, 360f, infiniteRepeatable(tween(30000, easing = LinearEasing)), label = "slow")
-    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse")
+    val slow by t.animateFloat(0f, 360f, infiniteRepeatable(tween(40000, easing = LinearEasing)), label = "slow")
+    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val wave by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(900, easing = LinearEasing)), label = "wave")
     val lvl by animateFloatAsState(
-        when (state) { CoreState.LISTENING -> level; CoreState.SPEAKING -> 0.55f + 0.35f * pulse; CoreState.THINKING -> 0.35f; else -> 0.12f },
-        label = "lvl")
+        when (state) { CoreState.LISTENING -> level.coerceIn(0.15f, 1f); CoreState.SPEAKING -> 0.5f + 0.35f * pulse
+            CoreState.THINKING -> 0.35f; else -> 0.10f },
+        spring(stiffness = Spring.StiffnessLow), label = "lvl")
     Canvas(modifier.size(size)) {
         val r = this.size.minDimension / 2f
         val c = center
-        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), c, r), r, c)
-        // outer tick ring
+        // bloom
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.28f + 0.08f * pulse), color.copy(alpha = 0.06f), Color.Transparent), c, r), r, c)
+        drawCircle(color.copy(alpha = 0.14f), r * 0.985f, c, style = Stroke(1f))
+        // tick ring
         rotate(slow, c) {
-            for (i in 0 until 72) {
-                val a = (i * 5f) * (PI / 180f).toFloat()
-                val long = i % 6 == 0
-                val r1 = r * 0.97f; val r2 = r * (if (long) 0.88f else 0.92f)
-                drawLine(color.copy(alpha = if (long) 0.8f else 0.35f),
-                    Offset(c.x + r1 * cos(a), c.y + r1 * sin(a)), Offset(c.x + r2 * cos(a), c.y + r2 * sin(a)), if (long) 2.5f else 1.2f)
+            for (i in 0 until 60) {
+                val a = (i * 6f) * (PI / 180f).toFloat()
+                val long = i % 5 == 0
+                val r1 = r * 0.93f; val r2 = r * (if (long) 0.86f else 0.895f)
+                drawLine(color.copy(alpha = if (long) 0.65f else 0.22f),
+                    Offset(c.x + r1 * cos(a), c.y + r1 * sin(a)), Offset(c.x + r2 * cos(a), c.y + r2 * sin(a)),
+                    if (long) 2f else 1f, cap = StrokeCap.Round)
             }
         }
-        // segmented ring
-        ring(c, r * 0.80f, color.copy(alpha = 0.9f), spin, 6, 42f, 5f)
-        ring(c, r * 0.70f, color.copy(alpha = 0.45f), -spin * 1.4f, 3, 90f, 2f)
-        // voice ring: bars that move with the voice level
-        val bars = 48
+        // comet ring: a sweep of light chasing around
+        rotate(spin, c) {
+            val rr = r * 0.79f
+            drawArc(Brush.sweepGradient(listOf(Color.Transparent, color.copy(alpha = 0.15f), color), c), 0f, 300f, false,
+                Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(3.5f, cap = StrokeCap.Round))
+        }
+        ring(c, r * 0.71f, color.copy(alpha = 0.55f), -spin * 0.7f, 6, 38f, 2.5f)
+        // voice ring
+        val bars = 56
         for (i in 0 until bars) {
             val a = i * (2 * PI / bars).toFloat()
-            val amp = (0.35f + 0.65f * ((sin(wave + i * 0.7f) + 1f) / 2f)) * lvl
-            val r1 = r * 0.56f; val r2 = r1 + r * 0.12f * amp + 2f
-            drawLine(color.copy(alpha = 0.75f), Offset(c.x + r1 * cos(a), c.y + r1 * sin(a)),
-                Offset(c.x + r2 * cos(a), c.y + r2 * sin(a)), 3f, cap = StrokeCap.Round)
+            val amp = (0.35f + 0.65f * ((sin(wave + i * 0.6f) + 1f) / 2f)) * lvl
+            val r1 = r * 0.56f; val r2 = r1 + r * 0.10f * amp + 1.5f
+            drawLine(color.copy(alpha = 0.7f), Offset(c.x + r1 * cos(a), c.y + r1 * sin(a)),
+                Offset(c.x + r2 * cos(a), c.y + r2 * sin(a)), 2.4f, cap = StrokeCap.Round)
         }
-        // inner triangle, like the classic reactor
+        // the classic inner triangle
         rotate(-slow * 2f, c) {
             val tr = r * 0.40f
             val p = Path().apply {
@@ -163,49 +188,43 @@ fun ArcReactor(size: Dp, state: CoreState, level: Float, modifier: Modifier = Mo
                 }
                 close()
             }
-            drawPath(p, color.copy(alpha = 0.55f), style = Stroke(2f))
+            drawPath(p, color.copy(alpha = 0.40f), style = Stroke(1.6f))
         }
-        drawCircle(color.copy(alpha = 0.5f), r * 0.44f, c, style = Stroke(1.2f))
-        val core = r * (0.20f + 0.10f * lvl + 0.03f * pulse)
-        drawCircle(Brush.radialGradient(listOf(Color.White, color, color.copy(alpha = 0f)), c, core * 1.9f), core * 1.9f, c)
+        drawCircle(color.copy(alpha = 0.35f), r * 0.45f, c, style = Stroke(1f))
+        val core = r * (0.19f + 0.09f * lvl + 0.025f * pulse)
+        drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0.9f), color, color.copy(alpha = 0f)), c, core * 2f), core * 2f, c)
     }
 }
 
 private fun DrawScope.ring(c: Offset, rr: Float, color: Color, rot: Float, n: Int, sweep: Float, w: Float) {
     rotate(rot, c) {
         for (i in 0 until n) {
-            drawArc(color, i * (360f / n), sweep, false, Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(w, cap = StrokeCap.Butt))
+            drawArc(color, i * (360f / n), sweep, false, Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2),
+                style = Stroke(w, cap = StrokeCap.Round))
         }
     }
 }
 
-/** A small telemetry block: label, big value, small note. */
+/** A small readout: label, value, note. Kept for the Systems screen. */
 @Composable
 fun Readout(label: String, value: String, note: String = "", color: Color = Holo.cyan, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Column(
         modifier
-            .background(Holo.panel.copy(alpha = 0.6f))
-            .brackets(color.copy(alpha = 0.6f), 7.dp, 1.dp)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .background(Holo.glass, Holo.tile)
+            .let { if (onClick != null) it.pressable(onClick = onClick) else it }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Text(label.uppercase(), color = Holo.muted, fontFamily = Holo.mono, fontSize = 9.sp, letterSpacing = 1.sp, maxLines = 1)
-        Text(value.uppercase(), color = color, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
-            lineHeight = 19.sp)
-        if (note.isNotBlank()) Text(note, color = Holo.text.copy(alpha = 0.75f), fontFamily = Holo.display, fontSize = 12.sp, maxLines = 2,
-            lineHeight = 14.sp)
+        Label(label)
+        Text(value, color = color, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, lineHeight = 24.sp)
+        if (note.isNotBlank()) Body(note, Holo.text2, 13)
     }
 }
 
-/** "● NEXUS ONLINE" */
+/** "● Online" */
 @Composable
 fun StatusChip(label: String, ok: Boolean?, modifier: Modifier = Modifier) {
     val c = when (ok) { true -> Holo.green; false -> Holo.red; null -> Holo.amber }
-    Row(modifier.border(1.dp, c.copy(alpha = 0.35f)).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(5.dp).background(c, CircleShape))
-        Spacer(Modifier.width(5.dp))
-        Text(label.uppercase(), color = c.copy(alpha = 0.9f), fontFamily = Holo.mono, fontSize = 9.sp, letterSpacing = 1.sp, maxLines = 1)
-    }
+    Pill(label, c, modifier, dot = true)
 }
 
 /** Text that types itself out, for Atlas's newest line. */
@@ -214,83 +233,145 @@ fun Typewriter(text: String, size: Int = 17, color: Color = Holo.text, animate: 
     var shown by remember(text) { mutableIntStateOf(if (animate) 0 else text.length) }
     LaunchedEffect(text) {
         if (!animate) return@LaunchedEffect
-        val stepMs = (900L / (text.length.coerceAtLeast(1))).coerceIn(4L, 18L)
+        val stepMs = (900L / (text.length.coerceAtLeast(1))).coerceIn(4L, 16L)
         while (shown < text.length) { shown = (shown + 2).coerceAtMost(text.length); delay(stepMs) }
     }
-    Body(text.take(shown) + if (shown < text.length) "▌" else "", color, size)
+    Body(text.take(shown), color, size)
 }
 
-/** The bottom navigation: numbered HUD tabs. */
+// ── Tab bar ──────────────────────────────────────────────────────────────────
+
+enum class TabGlyph { CORE, COMPASS, CALENDAR, GEAR }
+
+/** A floating glass tab bar with a pill that springs to the selected tab. */
 @Composable
-fun HudNav(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(58.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Holo.panel)))
-            .drawBehind { drawLine(Holo.cyan.copy(alpha = 0.35f), Offset(0f, 0f), Offset(size.width, 0f), 1.5f) },
-        verticalAlignment = Alignment.CenterVertically,
+fun TabBar(items: List<Pair<String, TabGlyph>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val h = rememberHaptics()
+    BoxWithConstraints(
+        modifier
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .height(62.dp)
+            .background(Holo.bar, RoundedCornerShape(31.dp))
+            .border(1.dp, Holo.stroke, RoundedCornerShape(31.dp))
+            .padding(5.dp),
     ) {
-        items.forEachIndexed { i, s ->
-            val on = i == selected
-            Box(Modifier.weight(1f).fillMaxSize().clickable { onSelect(i) }, contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("0${i + 1}", color = if (on) Holo.cyan else Holo.muted.copy(alpha = 0.6f), fontFamily = Holo.mono, fontSize = 9.sp)
-                    Text(s.uppercase(), color = if (on) Holo.cyan else Holo.muted, fontFamily = Holo.display, fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp, letterSpacing = 2.sp)
-                    Spacer(Modifier.height(3.dp))
-                    Box(Modifier.width(if (on) 34.dp else 0.dp).height(2.dp).background(Holo.cyan))
+        val w = maxWidth / items.size
+        val x by animateDpAsState(w * selected, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow), label = "pill")
+        Box(Modifier.offset(x = x).width(w).fillMaxHeight().background(Holo.cyan.copy(alpha = 0.14f), RoundedCornerShape(26.dp)))
+        Row(Modifier.fillMaxSize()) {
+            items.forEachIndexed { i, (name, glyph) ->
+                val on = i == selected
+                val tint by androidx.compose.animation.animateColorAsState(if (on) Holo.cyan else Holo.text2, label = "tab")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clickable(remember { MutableInteractionSource() }, null) { if (!on) { h.tick(); onSelect(i) } },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Glyph(glyph, tint, 22.dp)
+                    Spacer(Modifier.height(2.dp))
+                    Text(name, color = tint, fontFamily = Holo.sans, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 10.5.sp, maxLines = 1)
                 }
             }
         }
     }
 }
+
+@Composable
+fun Glyph(g: TabGlyph, tint: Color, size: Dp) {
+    when (g) {
+        TabGlyph.CALENDAR -> Icon(Icons.Filled.DateRange, null, Modifier.size(size), tint = tint)
+        TabGlyph.GEAR -> Icon(Icons.Filled.Settings, null, Modifier.size(size), tint = tint)
+        TabGlyph.CORE -> Canvas(Modifier.size(size)) {
+            val r = this.size.minDimension / 2f
+            drawCircle(tint, r * 0.88f, center, style = Stroke(r * 0.16f))
+            for (k in 0 until 3) {
+                drawArc(tint, k * 120f + 20f, 80f, false, Offset(center.x - r * 0.55f, center.y - r * 0.55f),
+                    Size(r * 1.1f, r * 1.1f), style = Stroke(r * 0.14f, cap = StrokeCap.Round))
+            }
+            drawCircle(tint, r * 0.24f, center)
+        }
+        TabGlyph.COMPASS -> Canvas(Modifier.size(size)) {
+            val r = this.size.minDimension / 2f
+            val c = center
+            drawCircle(tint, r * 0.88f, c, style = Stroke(r * 0.16f))
+            rotate(40f, c) {
+                val up = Path().apply { moveTo(c.x, c.y - r * 0.58f); lineTo(c.x + r * 0.2f, c.y); lineTo(c.x - r * 0.2f, c.y); close() }
+                val dn = Path().apply { moveTo(c.x, c.y + r * 0.58f); lineTo(c.x + r * 0.2f, c.y); lineTo(c.x - r * 0.2f, c.y); close() }
+                drawPath(up, tint)
+                drawPath(dn, tint.copy(alpha = 0.45f))
+            }
+        }
+    }
+}
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
 
 /** One check in the boot sequence. */
 data class BootCheck(val name: String, val run: suspend () -> Boolean?)
 
 /**
- * The start-up sequence: real system checks, typed out like a suit booting.
- * Tap to skip. Runs once per app launch.
+ * The start-up sequence: the reactor lights, then real system checks come online one by one.
+ * Tap anywhere to skip. Runs once per app launch.
  */
 @Composable
 fun BootSequence(version: String, checks: List<BootCheck>, onDone: () -> Unit) {
     val lines = remember { mutableStateListOf<Pair<String, Boolean?>>() }
     var progress by remember { mutableStateOf(0f) }
-    var title by remember { mutableIntStateOf(0) }
-    val head = "LIFE OS  //  ATLAS"
+    val shownProgress by animateFloatAsState(progress, tween(350), label = "boot")
+    val intro = remember { Animatable(0f) }
+    val h = rememberHaptics()
     LaunchedEffect(Unit) {
-        while (title < head.length) { title++; delay(28) }
+        intro.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
         checks.forEachIndexed { i, c ->
             lines += c.name to null
             val r = try { kotlinx.coroutines.withTimeoutOrNull(2500) { c.run() } } catch (e: Exception) { false }
             lines[lines.size - 1] = c.name to (r ?: false)
             progress = (i + 1f) / checks.size
-            delay(120)
+            delay(110)
         }
-        delay(500)
+        delay(450)
+        h.confirm()
         onDone()
     }
-    Box(Modifier.fillMaxSize().clickable { onDone() }) {
+    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { onDone() }) {
         HudBackground()
-        Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            ArcReactor(170.dp, if (progress < 1f) CoreState.THINKING else CoreState.IDLE, 0.3f)
-            Spacer(Modifier.height(22.dp))
-            Text(head.take(title), color = Holo.cyan, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 4.sp)
-            Label("build $version · initializing", Holo.muted)
-            Spacer(Modifier.height(18.dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.graphicsLayer {
+                val s = 0.7f + 0.3f * intro.value
+                scaleX = s; scaleY = s; alpha = intro.value
+            }) {
+                ArcReactor(190.dp, if (progress < 1f) CoreState.THINKING else CoreState.IDLE, 0.3f)
+            }
+            Spacer(Modifier.height(26.dp))
+            Text("ATLAS", color = Holo.text.copy(alpha = intro.value), fontFamily = Holo.display, fontWeight = FontWeight.Bold,
+                fontSize = 40.sp, letterSpacing = 12.sp)
+            Text("Life OS $version", color = Holo.text3, fontFamily = Holo.sans, fontSize = 13.sp)
+            Spacer(Modifier.height(28.dp))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 lines.forEach { (n, ok) ->
-                    Row {
-                        Text("▸ $n", color = Holo.text.copy(alpha = 0.85f), fontFamily = Holo.mono, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Text(when (ok) { null -> "…"; true -> "ONLINE"; false -> "STANDBY" },
-                            color = when (ok) { null -> Holo.amber; true -> Holo.green; false -> Holo.muted }, fontFamily = Holo.mono, fontSize = 12.sp)
+                    AnimatedVisibility(remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } },
+                        enter = fadeIn() + slideInVertically { it / 2 }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(n.lowercase().replaceFirstChar { it.uppercase() }, color = Holo.text2, fontFamily = Holo.sans,
+                                fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(when (ok) { null -> "…"; true -> "Online"; false -> "Standby" },
+                                color = when (ok) { null -> Holo.amber; true -> Holo.green; false -> Holo.text3 },
+                                fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(3.dp).background(Holo.hairline)) {
-                Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Holo.cyan))
+            Spacer(Modifier.height(22.dp))
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Holo.fill, CircleShape)) {
+                Box(Modifier.fillMaxWidth(shownProgress).height(4.dp).background(
+                    Brush.horizontalGradient(listOf(Holo.cyan.copy(alpha = 0.5f), Holo.cyan)), CircleShape))
             }
-            Spacer(Modifier.height(8.dp))
-            Label("tap to skip", Holo.muted.copy(alpha = 0.6f))
+            Spacer(Modifier.height(10.dp))
+            Text("Tap to skip", color = Holo.text3, fontFamily = Holo.sans, fontSize = 12.sp)
         }
     }
 }

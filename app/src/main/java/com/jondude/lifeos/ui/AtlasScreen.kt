@@ -1,30 +1,52 @@
 package com.jondude.lifeos.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,9 +54,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jondude.lifeos.act.Jobs
@@ -43,8 +76,10 @@ import com.jondude.lifeos.act.Weather
 import com.jondude.lifeos.brain.Actions
 import com.jondude.lifeos.brain.Brain
 import com.jondude.lifeos.brain.Nexus
+import com.jondude.lifeos.core.ActionRecord
 import com.jondude.lifeos.core.Feed
 import com.jondude.lifeos.core.FeedLine
+import com.jondude.lifeos.core.Msg
 import com.jondude.lifeos.core.Store
 import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.hub.Tasks
@@ -52,22 +87,30 @@ import com.jondude.lifeos.voice.Speaker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Live link state for the header chips, refreshed while the core screen is open. */
+/** Live link state for the status pills, refreshed while the core screen is open. */
 private object Links {
     val nexus = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
 }
 
+private enum class Sheet { NONE, CHAT, ACTIVITY }
+
+/**
+ * Core: a calm home. Greeting, the reactor, anything that needs an OK, Atlas's latest word,
+ * glanceable widgets, and a floating command bar. The full conversation and activity live in sheets.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val h = rememberHaptics()
     val chat by Store.chat.items.collectAsState()
     val actions by Store.actions.items.collectAsState()
     val thinking by Brain.thinking.collectAsState()
-    val route by Brain.route.collectAsState()
     val focus by Brain.focus.collectAsState()
     val listening by ctl.listener.listening.collectAsState()
     val partial by ctl.listener.partial.collectAsState()
@@ -81,12 +124,10 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val nexus by Links.nexus.collectAsState()
     val ideas by Store.ideas.items.collectAsState()
     var input by remember { mutableStateOf("") }
-    var panel by remember { mutableStateOf("log") } // log, feed, digest
+    var sheet by remember { mutableStateOf(Sheet.NONE) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val list = rememberLazyListState()
 
     LaunchedEffect(Unit) { ctl.greetIfNew() }
-    LaunchedEffect(chat.size, panel) { if (chat.isNotEmpty() && panel == "log") list.animateScrollToItem(chat.size - 1) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
     LaunchedEffect(tick) {
         Links.nexus.value = if (Nexus.atlasConfigured) Nexus.ping() else false
@@ -105,116 +146,95 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
         CalendarRepo.events(ctx, now, now + 3 * 24 * 60 * 60_000L).firstOrNull { !it.allDay && it.start > now }
     }
     val step = Store.currentStep()
+    val pending = actions.filter { it.state == "pending" }.takeLast(3)
+    val lastAtlas = chat.lastOrNull { it.role != "jon" }
+    val lastJon = chat.lastOrNull { it.role == "jon" }?.takeIf { j -> lastAtlas == null || j.ts >= lastAtlas.ts - 120_000 }
+    val doneToday = Actions.today().count { it.state == "done" }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        // ── Header: identity, clock, links
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Label("life os // core", Holo.muted)
-                Text("ATLAS", color = Holo.cyan, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 6.sp,
-                    lineHeight = 32.sp)
-                Label(when (state) {
-                    CoreState.LISTENING -> "receiving audio"
-                    CoreState.THINKING -> "processing"
-                    CoreState.SPEAKING -> "transmitting · tap core to stop"
-                    CoreState.WAKE -> "standing by for \"Atlas\""
-                    CoreState.IDLE -> "all systems nominal"
-                }, if (state == CoreState.IDLE) Holo.cyanDim else Holo.amber)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(SimpleDateFormat("h:mm", Locale.US).format(Date(now)), color = Holo.text, fontFamily = Holo.display,
-                    fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 32.sp)
-                Label(SimpleDateFormat("EEE MMM d", Locale.US).format(Date(now)), Holo.muted)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatusChip("nexus " + when (nexus) { true -> "link"; false -> "offline"; null -> "…" }, nexus)
-            StatusChip("brain " + route.ifBlank { "ready" }.take(16), if (route == "offline") false else true)
-            StatusChip(if (wake) "voice wake" else "voice", true)
-            StatusChip("pwr ${Phone.battery(ctx)}%", Phone.battery(ctx) > 20)
-            if (jobs > 0) StatusChip("hermes ×$jobs", null)
-        }
+    fun submit() {
+        if (input.isNotBlank() && !thinking) { val t = input; input = ""; h.tap(); ctl.send(t) } else { h.tap(); ctl.talk() }
+    }
 
-        // ── Reactor flanked by telemetry
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Readout("next event", nextEvent?.let { countdown(it.start - now) } ?: "clear",
-                    nextEvent?.title?.take(30) ?: "nothing in 3 days")
-                Readout("tasks", "${tasks.count { !it.done }} open", tasks.firstOrNull { !it.done }?.title?.take(30) ?: "")
-                Readout("week step", if (step == null) "unset" else if (step.done) "done" else "active",
-                    step?.text?.take(30) ?: "pick one", if (step != null && !step.done) Holo.amber else Holo.cyan)
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // ── Greeting
+            ScreenHeader(
+                eyebrow = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date(now)),
+                title = greeting(now),
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusChip(when (nexus) { true -> "Nexus online"; false -> "Nexus offline"; null -> "Connecting" }, nexus)
+                if (wake) StatusChip("Listening for “Atlas”", true)
+                StatusChip("${Phone.battery(ctx)}%", Phone.battery(ctx) > 20)
+                if (jobs > 0) StatusChip(if (jobs == 1) "1 job running" else "$jobs jobs running", null)
             }
-            Box(Modifier.padding(horizontal = 6.dp).clickable { ctl.talk() }, contentAlignment = Alignment.Center) {
-                ArcReactor(168.dp, state, if (listening) level else 0.3f)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Readout("weather", wx.substringBefore(' ').ifBlank { "--" }, wx.substringAfter(' ', "").lowercase())
-                Readout("ideas", "${ideas.count { it.status == "open" }} inbox", "")
-                Readout("actions today", "${Actions.today().count { it.state == "done" }}", "tap for digest", onClick = { panel = "digest" })
-            }
-        }
 
-        // ── Focus (interview prep, check-in)
-        if (focus.isNotBlank()) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).border(1.dp, Holo.amber.copy(alpha = 0.6f)).brackets(Holo.amber)
-                .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Label("mode engaged", Holo.amber)
-                    Body(focus.substringBefore(".") + ".", size = 14)
+            // ── The reactor
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.pressable(scaleTo = 0.95f) { ctl.talk() }, contentAlignment = Alignment.Center) {
+                    ArcReactor(212.dp, state, if (listening) level else 0.3f)
                 }
-                HoloButton("Stand down", color = Holo.amber) { ctl.endFocus() }
-            }
-        }
-
-        // ── Authorizations
-        actions.filter { it.state == "pending" }.takeLast(3).forEach { rec ->
-            Column(Modifier.fillMaxWidth().padding(top = 6.dp).background(Holo.amber.copy(alpha = 0.06f)).border(1.dp, Holo.amber.copy(alpha = 0.7f))
-                .brackets(Holo.amber).padding(10.dp)) {
-                Label("⚠ authorization required", Holo.amber)
-                Body(rec.label, size = 15)
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HoloButton("Execute", color = Holo.amber) { scope.launch { Actions.confirm(ctx, rec) } }
-                    HoloButton("Abort", color = Holo.muted) { Actions.decline(rec) }
+                val caption = when (state) {
+                    CoreState.LISTENING -> partial.ifBlank { "Listening…" }
+                    CoreState.THINKING -> "Thinking…"
+                    CoreState.SPEAKING -> "Speaking · tap to stop"
+                    CoreState.WAKE -> "Say “Atlas”, or tap"
+                    CoreState.IDLE -> "Tap to talk"
                 }
+                Text(caption, color = if (state == CoreState.LISTENING && partial.isNotBlank()) Holo.text else Holo.text2,
+                    fontFamily = Holo.sans, fontSize = if (state == CoreState.LISTENING && partial.isNotBlank()) 18.sp else 14.sp,
+                    fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.animateContentSize())
             }
-        }
 
-        // ── Panel switcher
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            listOf("log" to "comms", "feed" to "systems feed", "digest" to "digest").forEach { (k, n) ->
-                Label((if (panel == k) "▸ " else "  ") + n, if (panel == k) Holo.cyan else Holo.muted, Modifier.clickable { panel = k })
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().border(1.dp, Holo.hairline).brackets(Holo.cyanDim).background(Holo.panel.copy(alpha = 0.45f))) {
-            when (panel) {
-                "feed" -> FeedPanel(feed)
-                "digest" -> Column(Modifier.padding(10.dp)) { DigestList() }
-                else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), state = list,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(chat.takeLast(80), key = { it.id }) { m ->
-                        val mine = m.role == "jon"
-                        val newest = m.id == chat.lastOrNull()?.id && !mine && System.currentTimeMillis() - m.ts < 20_000
-                        Row {
-                            Box(Modifier.width(2.dp).height(if (mine) 18.dp else 22.dp).background(if (mine) Holo.muted else Holo.cyan))
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Label((if (mine) "jon" else "atlas") + " · " + SimpleDateFormat("h:mm a", Locale.US).format(Date(m.ts)),
-                                    if (mine) Holo.muted else Holo.cyanDim)
-                                if (mine) Body(m.text, Holo.text.copy(alpha = 0.7f), 15) else Typewriter(m.text, 16, animate = newest)
-                            }
+            // ── Anything waiting on an OK
+            pending.forEach { rec -> ApprovalCard(rec, onApprove = { h.confirm(); scope.launch { Actions.confirm(ctx, rec) } },
+                onDecline = { Actions.decline(rec) }) }
+
+            // ── Focus mode (interview prep, check-in)
+            AnimatedVisibility(focus.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Panel(accent = Holo.purple) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Focus mode", color = Holo.purple, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Body(focus.substringBefore(".") + ".", size = 15)
                         }
+                        Spacer(Modifier.width(10.dp))
+                        HoloButton("End", color = Holo.muted) { ctl.endFocus() }
                     }
-                    if (listening && partial.isNotBlank() && !wake) item { Body("› $partial", Holo.green, 15) }
-                    // the last few feed lines ride under the conversation so the arms and legs are always visible
-                    val recent = feed.filter { System.currentTimeMillis() - it.ts < 90_000 }.takeLast(4)
-                    if (recent.isNotEmpty()) item { Column { recent.forEach { FeedRow(it) } } }
                 }
             }
+
+            // ── Atlas's latest word
+            LatestCard(lastJon, lastAtlas, thinking, feed, onOpen = { sheet = Sheet.CHAT })
+
+            // ── At a glance
+            Label("At a glance", modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Glance("Next up", Holo.cyan,
+                    nextEvent?.let { countdown(it.start - now) } ?: "Clear",
+                    nextEvent?.title ?: "Nothing in the next 3 days")
+                Glance("Weather", Holo.yellow,
+                    wx.substringBefore(' ').ifBlank { "--" },
+                    wx.substringAfter(' ', "").lowercase().replaceFirstChar { it.uppercase() }.ifBlank { "Allow location for local weather" })
+                Glance("Tasks", Holo.green,
+                    "${tasks.count { !it.done }} open",
+                    tasks.firstOrNull { !it.done }?.title ?: "All clear")
+                Glance("This week", if (step != null && !step.done) Holo.amber else Holo.purple,
+                    when { step == null -> "No step"; step.done -> "Done"; else -> "In progress" },
+                    step?.text ?: "Pick one small career step")
+                Glance("Ideas", Holo.purple, "${ideas.count { it.status == "open" }}", "in your inbox")
+                Glance("Activity", Holo.cyan, "$doneToday", "done for you today") { sheet = Sheet.ACTIVITY }
+            }
+            Spacer(Modifier.height(4.dp))
         }
 
-        // ── Quick commands
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // ── Suggestions and the command bar
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 "Sitrep" to "Sitrep: what's on my plate today? Check my calendar, tasks and anything the hub has.",
                 "Weather" to "What's the weather doing?",
@@ -223,55 +243,260 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 "Check-in" to "",
                 "House" to "How's the house?",
             ).forEach { (n, q) ->
-                Text(n.uppercase(), color = Holo.cyan, fontFamily = Holo.mono, fontSize = 11.sp, letterSpacing = 1.sp,
-                    modifier = Modifier.border(1.dp, Holo.cyan.copy(alpha = 0.35f)).clickable(enabled = !thinking) {
-                        if (q.isBlank()) ctl.startCheckIn() else ctl.send(q)
-                    }.padding(horizontal = 10.dp, vertical = 6.dp))
+                Text(n, color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Medium, fontSize = 14.sp,
+                    modifier = Modifier.pressable(enabled = !thinking) { if (q.isBlank()) ctl.startCheckIn() else ctl.send(q) }
+                        .background(Holo.glass, Holo.capsule).border(1.dp, Holo.stroke, Holo.capsule)
+                        .padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
+        CommandBar(input, { input = it }, thinking, listening, ::submit)
+    }
 
-        // ── Command line
-        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HoloField(input, { input = it }, if (thinking) "processing…" else "Command Atlas", Modifier.weight(1f), singleLine = false)
-            Box(Modifier.size(48.dp).border(1.5.dp, if (listening) Holo.green else Holo.cyan, CircleShape)
-                .background((if (listening) Holo.green else Holo.cyan).copy(alpha = 0.12f), CircleShape)
-                .clickable { if (input.isNotBlank() && !thinking) { val t = input; input = ""; ctl.send(t) } else ctl.talk() },
-                contentAlignment = Alignment.Center) {
-                Text(if (input.isNotBlank()) "▶" else "◉", color = if (listening) Holo.green else Holo.cyan, fontSize = 20.sp)
+    if (sheet != Sheet.NONE) {
+        ModalBottomSheet(
+            onDismissRequest = { sheet = Sheet.NONE },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF0E1215),
+            scrimColor = Color.Black.copy(alpha = 0.55f),
+        ) {
+            when (sheet) {
+                Sheet.CHAT -> ConversationSheet(chat, thinking)
+                Sheet.ACTIVITY -> ActivitySheet(feed)
+                Sheet.NONE -> {}
             }
         }
     }
+}
+
+private fun greeting(now: Long): String {
+    val hr = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+    return when (hr) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..21 -> "Good evening"; else -> "Late night" }
 }
 
 private fun countdown(ms: Long): String {
     val m = (ms / 60_000).coerceAtLeast(0)
     return when {
-        m < 60 -> "T-${m}m"
-        m < 24 * 60 -> "T-${m / 60}h ${m % 60}m"
-        else -> "T-${m / (24 * 60)}d"
+        m < 60 -> "${m}m"
+        m < 24 * 60 -> "${m / 60}h ${m % 60}m"
+        else -> "${m / (24 * 60)}d"
     }
 }
 
 @Composable
-private fun FeedRow(l: FeedLine) {
-    val c = when (l.status) { "ok" -> Holo.green; "fail" -> Holo.red; "wait" -> Holo.amber; "deny" -> Holo.red; else -> Holo.cyan }
-    val tag = when (l.status) { "ok" -> "OK"; "fail" -> "FAIL"; "wait" -> "AUTH"; "deny" -> "DENY"; else -> "RUN" }
-    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(l.ts)), color = Holo.muted, fontFamily = Holo.mono, fontSize = 9.sp)
-        Spacer(Modifier.width(6.dp))
-        Text("▸ ${l.code}", color = Holo.cyan, fontFamily = Holo.mono, fontSize = 10.sp)
-        Spacer(Modifier.width(6.dp))
-        Text((l.detail + if (l.result.isNotBlank()) " → ${l.result}" else "").lowercase(), color = Holo.text.copy(alpha = 0.65f),
-            fontFamily = Holo.mono, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
-        Text(tag, color = c, fontFamily = Holo.mono, fontSize = 10.sp, modifier = Modifier.border(1.dp, c.copy(alpha = 0.5f)).padding(horizontal = 4.dp))
+private fun ApprovalCard(rec: ActionRecord, onApprove: () -> Unit, onDecline: () -> Unit) {
+    Panel(accent = Holo.amber) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(Holo.amber, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text("Needs your OK", color = Holo.amber, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Body(rec.label, size = 16)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HoloButton("Approve", color = Holo.amber, filled = true, onClick = onApprove)
+            HoloButton("Not now", color = Holo.muted, onClick = onDecline)
+        }
     }
 }
 
 @Composable
-private fun FeedPanel(feed: List<FeedLine>) {
-    LazyColumn(Modifier.fillMaxSize().padding(10.dp), reverseLayout = true) {
-        if (feed.isEmpty()) item { Label("no activity yet · ask Atlas to do something", Holo.muted) }
-        items(feed.reversed(), key = { it.id }) { FeedRow(it) }
+private fun LatestCard(lastJon: Msg?, lastAtlas: Msg?, thinking: Boolean, feed: List<FeedLine>, onOpen: () -> Unit) {
+    val recent = feed.filter { System.currentTimeMillis() - it.ts < 90_000 }.takeLast(3)
+    Panel(modifier = Modifier.pressable(scaleTo = 0.98f, onClick = onOpen).animateContentSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Atlas", color = Holo.cyan, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                modifier = Modifier.weight(1f))
+            Text("Conversation  ›", color = Holo.text2, fontFamily = Holo.sans, fontSize = 13.sp)
+        }
+        if (lastJon != null) {
+            Text("“${lastJon.text}”", color = Holo.text2, fontFamily = Holo.sans, fontSize = 14.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+        }
+        when {
+            thinking -> ThinkingDots()
+            lastAtlas != null -> {
+                val fresh = System.currentTimeMillis() - lastAtlas.ts < 20_000
+                Typewriter(lastAtlas.text.let { if (it.length > 420) it.take(420).trimEnd() + "…" else it }, 17, animate = fresh)
+            }
+            else -> Body("Ask me anything, or tap the core to talk.", Holo.text2, 16)
+        }
+        if (recent.isNotEmpty()) {
+            Hairline()
+            recent.forEach { ActivityRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun ThinkingDots() {
+    val t = rememberInfiniteTransition(label = "dots")
+    Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(3) { i ->
+            val a by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(600, delayMillis = i * 180, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse), label = "d$i")
+            Box(Modifier.size(8.dp).background(Holo.cyan.copy(alpha = a), CircleShape))
+        }
+    }
+}
+
+/** One glanceable widget: a coloured label, a big value, a short caption. */
+@Composable
+private fun Glance(label: String, color: Color, value: String, caption: String, onClick: (() -> Unit)? = null) {
+    Column(
+        Modifier.width(152.dp).height(124.dp)
+            .let { if (onClick != null) it.pressable(onClick = onClick) else it }
+            .background(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x0DFFFFFF))), Holo.tile)
+            .border(1.dp, Holo.stroke, Holo.tile)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).background(color, CircleShape))
+            Spacer(Modifier.width(6.dp))
+            Text(label.uppercase(), color = color, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                letterSpacing = 0.6.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(value, color = Holo.text, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 30.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(caption, color = Holo.text2, fontFamily = Holo.sans, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The pill-shaped command bar: type, or tap the round button to talk. */
+@Composable
+private fun CommandBar(value: String, onChange: (String) -> Unit, thinking: Boolean, listening: Boolean, onGo: () -> Unit) {
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp).fillMaxWidth()
+            .background(Holo.bar, RoundedCornerShape(28.dp))
+            .border(1.dp, Holo.stroke, RoundedCornerShape(28.dp))
+            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = value, onValueChange = onChange, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            textStyle = TextStyle(fontFamily = Holo.sans, fontSize = 16.sp, color = Holo.text, lineHeight = 22.sp),
+            cursorBrush = SolidColor(Holo.cyan), maxLines = 4,
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) Text(if (thinking) "Thinking…" else "Ask Atlas anything", color = Holo.text3,
+                        fontFamily = Holo.sans, fontSize = 16.sp)
+                    inner()
+                }
+            },
+        )
+        Spacer(Modifier.width(8.dp))
+        val c = if (listening) Holo.green else Holo.cyan
+        Box(Modifier.size(42.dp).pressable(scaleTo = 0.88f, haptic = false, onClick = onGo).background(c, CircleShape),
+            contentAlignment = Alignment.Center) {
+            if (value.isNotBlank()) SendGlyph(Color.Black, 18.dp) else MicGlyph(Color.Black, 20.dp)
+        }
+    }
+}
+
+@Composable
+private fun MicGlyph(color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val hgt = this.size.height
+        val bw = w * 0.36f; val bh = hgt * 0.55f
+        drawRoundRect(color, Offset((w - bw) / 2, hgt * 0.04f), Size(bw, bh), CornerRadius(bw / 2, bw / 2))
+        val aw = w * 0.62f
+        drawArc(color, 0f, 180f, false, Offset((w - aw) / 2, hgt * 0.22f), Size(aw, hgt * 0.52f),
+            style = Stroke(w * 0.09f, cap = StrokeCap.Round))
+        drawLine(color, Offset(w / 2, hgt * 0.74f), Offset(w / 2, hgt * 0.94f), w * 0.09f, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun SendGlyph(color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val hgt = this.size.height
+        val s = w * 0.11f
+        drawLine(color, Offset(w / 2, hgt * 0.9f), Offset(w / 2, hgt * 0.12f), s, cap = StrokeCap.Round)
+        drawLine(color, Offset(w / 2, hgt * 0.1f), Offset(w * 0.16f, hgt * 0.44f), s, cap = StrokeCap.Round)
+        drawLine(color, Offset(w / 2, hgt * 0.1f), Offset(w * 0.84f, hgt * 0.44f), s, cap = StrokeCap.Round)
+    }
+}
+
+// ── Sheets ───────────────────────────────────────────────────────────────────
+
+@Composable
+private fun ConversationSheet(chat: List<Msg>, thinking: Boolean) {
+    val list = rememberLazyListState()
+    val shown = chat.takeLast(120)
+    LaunchedEffect(shown.size) { if (shown.isNotEmpty()) list.scrollToItem(shown.size - 1) }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
+        Text("Conversation", color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+            modifier = Modifier.padding(horizontal = 20.dp))
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(shown, key = { it.id }) { Bubble(it) }
+            if (thinking) item { Box(Modifier.background(Holo.glassHi, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp)) { ThinkingDots() } }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(m: Msg) {
+    val mine = m.role == "jon"
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+        Box(
+            Modifier.widthIn(max = 300.dp)
+                .background(if (mine) Brush.verticalGradient(listOf(Color(0xFF4FE3FF), Color(0xFF22B8E8)))
+                    else SolidColor(Holo.glassHi), shape)
+                .padding(horizontal = 14.dp, vertical = 9.dp)
+        ) {
+            Text(m.text, color = if (mine) Color.Black else Holo.text, fontFamily = Holo.sans, fontSize = 15.5.sp, lineHeight = 21.sp)
+        }
+        Text(SimpleDateFormat("h:mm a", Locale.US).format(Date(m.ts)), color = Holo.text3, fontFamily = Holo.sans, fontSize = 11.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+@Composable
+private fun ActivitySheet(feed: List<FeedLine>) {
+    var tab by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f).padding(horizontal = 20.dp)) {
+        Text("Activity", color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(Modifier.height(10.dp))
+        Segmented(listOf("Live", "Today"), tab, Modifier.fillMaxWidth()) { tab = it }
+        Spacer(Modifier.height(12.dp))
+        if (tab == 0) {
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (feed.isEmpty()) item { Body("Nothing yet. Ask Atlas to do something and you'll see each step here.", Holo.text2, 15) }
+                items(feed.reversed(), key = { it.id }) { ActivityRow(it, showTime = true) }
+            }
+        } else {
+            Column(Modifier.verticalScroll(rememberScrollState())) { DigestList() }
+        }
+    }
+}
+
+private fun pretty(code: String): String =
+    code.split('.', '_').joinToString(" ") { it.lowercase().replaceFirstChar { c -> c.uppercase() } }
+
+/** One step Atlas took: a status dot, what it was, and how it went. */
+@Composable
+private fun ActivityRow(l: FeedLine, showTime: Boolean = false) {
+    val (c, tag) = when (l.status) {
+        "ok" -> Holo.green to "Done"; "fail" -> Holo.red to "Failed"; "wait" -> Holo.amber to "Needs OK"
+        "deny" -> Holo.red to "Not allowed"; else -> Holo.cyan to "Working"
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).background(c, CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(pretty(l.code), color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
+            val sub = listOf(l.detail, l.result).filter { it.isNotBlank() }.joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, color = Holo.text2, fontFamily = Holo.sans, fontSize = 12.5.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(tag, color = c, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            if (showTime) Text(SimpleDateFormat("h:mm a", Locale.US).format(Date(l.ts)), color = Holo.text3, fontFamily = Holo.sans, fontSize = 11.sp)
+        }
     }
 }
 
@@ -282,23 +507,24 @@ fun DigestList() {
     val scope = rememberCoroutineScope()
     Store.actions.items.collectAsState().value
     val today = Actions.today().sortedByDescending { it.ts }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeader("today's actions")
-        if (today.isEmpty()) Body("Nothing yet today.", Holo.muted, 15)
-        today.take(30).forEach { a ->
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (today.isEmpty()) Body("Nothing yet today.", Holo.text2, 15)
+        today.take(40).forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(when (a.state) {
-                    "done" -> Holo.green; "pending" -> Holo.amber; "undone", "declined" -> Holo.muted; else -> Holo.red
+                    "done" -> Holo.green; "pending" -> Holo.amber; "undone", "declined" -> Holo.text3; else -> Holo.red
                 }, CircleShape))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Body(a.label, size = 14)
-                    Label("${a.zone} · ${a.state} · " + SimpleDateFormat("h:mm a", Locale.US).format(Date(a.ts)), Holo.muted)
+                    Body(a.label, size = 15)
+                    Text("${a.state.replaceFirstChar { it.uppercase() }} · " + SimpleDateFormat("h:mm a", Locale.US).format(Date(a.ts)),
+                        color = Holo.text3, fontFamily = Holo.sans, fontSize = 12.sp)
                 }
                 if (a.state == "done" && a.undoRef.isNotBlank()) {
-                    HoloButton("Undo", color = Holo.cyanDim) { scope.launch { Actions.undo(ctx, a) } }
+                    HoloButton("Undo", color = Holo.muted) { scope.launch { Actions.undo(ctx, a) } }
                 }
             }
         }
+        Spacer(Modifier.height(20.dp))
     }
 }

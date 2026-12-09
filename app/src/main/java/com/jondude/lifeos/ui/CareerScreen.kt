@@ -52,12 +52,11 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
     val step = steps.lastOrNull { it.week == week }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Label("life os // career", Holo.muted)
-        Title("Career")
-        Body("Finding work you'd actually want, then getting there. One honest log, one picture, one small step a week.", Holo.muted, 15)
+        ScreenHeader("Career coach", "Career",
+            "Finding work you'd actually want, then getting there. One honest log, one picture, one small step a week.")
         if (msg.isNotBlank()) Body(msg, Holo.amber, 15)
 
         // ---- Finding it
@@ -87,13 +86,16 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
             }
             val sorted = energy.sortedByDescending { it.created }
             if (sorted.isNotEmpty()) {
-                Label("Log")
+                Label("Recent", Holo.text3)
                 (if (showAllLog) sorted else sorted.take(5)).forEach { e ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label(if (e.kind == "drain") "drain" else "energy", if (e.kind == "drain") Holo.red else Holo.green)
-                        Spacer(Modifier.padding(4.dp))
-                        Body("${Logic.dayId(e.created).substring(5)}  ${e.text}", size = 15, modifier = Modifier.weight(1f))
-                        Label("×", Holo.muted, Modifier.clickable { Store.energy.remove(e.id); VaultSync.compass() }.padding(8.dp))
+                        Pill(if (e.kind == "drain") "Drain" else "Energy", if (e.kind == "drain") Holo.red else Holo.green)
+                        Spacer(Modifier.padding(5.dp))
+                        Column(Modifier.weight(1f)) {
+                            Body(e.text, size = 15)
+                            Body(Logic.dayId(e.created).substring(5), Holo.text3, 12)
+                        }
+                        Body("✕", Holo.text3, 14, Modifier.pressable { Store.energy.remove(e.id); VaultSync.compass() }.padding(8.dp))
                     }
                 }
                 if (sorted.size > 5) HoloButton(if (showAllLog) "Show less" else "Show all ${sorted.size}", color = Holo.muted) { showAllLog = !showAllLog }
@@ -123,14 +125,14 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
                     }
                 }
                 HoloField(stepText, { stepText = it }, "This week's step", singleLine = false)
-                HoloButton("Set it", enabled = stepText.isNotBlank()) {
+                HoloButton("Set it", filled = true, enabled = stepText.isNotBlank()) {
                     Store.steps.add(Step(week = week, text = stepText.trim())); stepText = ""; VaultSync.steps()
                 }
             }
             val past = steps.filter { it.week != week }.sortedByDescending { it.week }.take(4)
             if (past.isNotEmpty()) {
-                Label("Earlier")
-                past.forEach { Body("${if (it.done) "✓" else "·"} ${it.week}: ${it.text}", Holo.muted, 14) }
+                Label("Earlier weeks", Holo.text3)
+                past.forEach { Body("${if (it.done) "✓" else "○"}  ${it.text}", Holo.text2, 14) }
             }
         }
 
@@ -139,10 +141,11 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
             if (roles.isEmpty()) Body("Add a role you're curious about, even a vague one. I'll test it against your compass.", Holo.muted, 15)
             roles.sortedBy { Role.STATUSES.indexOf(it.status) }.forEach { r ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Body(r.title + if (r.company.isNotBlank()) " · ${r.company}" else "", size = 18)
-                    Label("status: ${r.status} (tap to change)", when (r.status) {
-                        "offer" -> Holo.green; "passed" -> Holo.muted; "interviewing" -> Holo.amber; else -> Holo.cyanDim
-                    }, Modifier.clickable {
+                    Body(r.title + if (r.company.isNotBlank()) " · ${r.company}" else "", size = 18,
+                        weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Pill(r.status.replaceFirstChar { it.uppercase() } + "  ›", when (r.status) {
+                        "offer" -> Holo.green; "passed" -> Holo.text2; "interviewing" -> Holo.amber; else -> Holo.cyan
+                    }, Modifier.pressable {
                         val next = Role.STATUSES[(Role.STATUSES.indexOf(r.status) + 1) % Role.STATUSES.size]
                         Store.roles.upsert(r.copy(status = next, updated = System.currentTimeMillis())); VaultSync.roles()
                     })
@@ -154,16 +157,16 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
                                 "Be honest about what would drain me, and tell me what I'd need to find out.")
                         }
                         HoloButton("Prep with Atlas", color = Holo.amber) { goToAtlas(); ctl.startPrep(r.title, r.company) }
-                        Label("remove", Holo.muted, Modifier.clickable { Store.roles.remove(r.id); VaultSync.roles() }.padding(8.dp))
+                        HoloButton("Remove", color = Holo.muted) { Store.roles.remove(r.id); VaultSync.roles() }
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Label("Add a role")
+            Label("Add a role", Holo.text3)
             HoloField(newTitle, { newTitle = it }, "Role")
             HoloField(newCompany, { newCompany = it }, "Company (optional)")
             HoloField(newNotes, { newNotes = it }, "Why it's on your list (optional)", singleLine = false)
-            HoloButton("Add role", enabled = newTitle.isNotBlank()) {
+            HoloButton("Add role", filled = true, enabled = newTitle.isNotBlank()) {
                 Store.roles.add(Role(title = newTitle.trim(), company = newCompany.trim(), notes = newNotes.trim()))
                 newTitle = ""; newCompany = ""; newNotes = ""; VaultSync.roles()
             }

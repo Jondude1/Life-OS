@@ -5,9 +5,25 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +59,8 @@ import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.ui.BootCheck
 import com.jondude.lifeos.ui.BootSequence
 import com.jondude.lifeos.ui.HudBackground
-import com.jondude.lifeos.ui.HudNav
-import com.jondude.lifeos.ui.brackets
+import com.jondude.lifeos.ui.TabBar
+import com.jondude.lifeos.ui.TabGlyph
 import com.jondude.lifeos.hub.Tasks
 import com.jondude.lifeos.ui.AtlasControl
 import com.jondude.lifeos.ui.AtlasScreen
@@ -108,6 +124,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         ctl = AtlasControl(this)
         Speaker.init(this)
@@ -148,46 +165,69 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Root() {
         val upd by Updater.available.collectAsState()
         val progress by Updater.progress.collectAsState()
         var booted by remember { mutableStateOf(bootShown) }
+        val imeOpen = WindowInsets.isImeVisible
         Box(Modifier.fillMaxSize()) {
             HudBackground()
-            if (!booted) {
-                BootSequence(BuildConfig.VERSION_NAME, listOf(
-                    BootCheck("NEXUS UPLINK") { Nexus.atlasConfigured && Nexus.ping() },
-                    BootCheck("NEURAL ROUTER") { Brain.configured },
-                    BootCheck("VAULT MEMORY") { Nexus.status().any { it.startsWith("Vault: connected") } },
-                    BootCheck("CALENDAR SYNC") { CalendarRepo.hasPermission(this@MainActivity) },
-                    BootCheck("HOME LINK") { Home.configured && Home.reachable() },
-                    BootCheck("VOICE SYSTEMS") { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
-                )) { bootShown = true; booted = true }
-                return@Box
-            }
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-                upd?.let { r ->
-                    Row(
-                        Modifier.fillMaxWidth().background(Holo.fill).brackets(Holo.green).padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Body("Update ${r.tag} available", size = 15, modifier = Modifier.weight(1f))
-                        HoloButton("Update", color = Holo.green) { lifecycleScope.launch { Updater.downloadAndInstall(this@MainActivity, r) } }
-                        HoloButton("Later", color = Holo.muted) { Updater.later() }
+            AnimatedContent(booted, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(350)) }, label = "boot") { ready ->
+                if (!ready) {
+                    BootSequence(BuildConfig.VERSION_NAME, listOf(
+                        BootCheck("NEXUS UPLINK") { Nexus.atlasConfigured && Nexus.ping() },
+                        BootCheck("NEURAL ROUTER") { Brain.configured },
+                        BootCheck("VAULT MEMORY") { Nexus.status().any { it.startsWith("Vault: connected") } },
+                        BootCheck("CALENDAR SYNC") { CalendarRepo.hasPermission(this@MainActivity) },
+                        BootCheck("HOME LINK") { Home.configured && Home.reachable() },
+                        BootCheck("VOICE SYSTEMS") { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
+                    )) { bootShown = true; booted = true }
+                } else {
+                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                        AnimatedVisibility(upd != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                            upd?.let { r ->
+                                Row(
+                                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()
+                                        .background(Holo.bar, RoundedCornerShape(20.dp))
+                                        .border(1.dp, Holo.green.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Body("Update ready", size = 15, weight = FontWeight.SemiBold)
+                                        Body("Life OS ${r.tag.removePrefix("v")}", Holo.text2, 13)
+                                    }
+                                    HoloButton("Later", color = Holo.muted) { Updater.later() }
+                                    HoloButton("Update", color = Holo.green, filled = true) {
+                                        lifecycleScope.launch { Updater.downloadAndInstall(this@MainActivity, r) }
+                                    }
+                                }
+                            }
+                        }
+                        if (progress >= 0f) LinearProgressIndicator(progress = { progress },
+                            modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(), color = Holo.green, trackColor = Holo.fill)
+                        Box(Modifier.weight(1f)) {
+                            AnimatedContent(tab.intValue, transitionSpec = {
+                                (fadeIn(tween(260, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.985f))
+                                    .togetherWith(fadeOut(tween(140)))
+                            }, label = "tabs") { t ->
+                                when (t) {
+                                    0 -> AtlasScreen(ctl, tick.intValue)
+                                    1 -> CareerScreen(ctl) { tab.intValue = 0 }
+                                    2 -> HubScreen(ctl, tick.intValue) { askPermissions() }
+                                    else -> SetupScreen({ connectGoogle() }, { askPermissions() })
+                                }
+                            }
+                        }
+                        if (!imeOpen) {
+                            TabBar(listOf("Core" to TabGlyph.CORE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
+                                "Systems" to TabGlyph.GEAR), tab.intValue) { tab.intValue = it }
+                        }
                     }
                 }
-                if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Holo.cyan)
-                Box(Modifier.weight(1f)) {
-                    when (tab.intValue) {
-                        0 -> AtlasScreen(ctl, tick.intValue)
-                        1 -> CareerScreen(ctl) { tab.intValue = 0 }
-                        2 -> HubScreen(ctl, tick.intValue) { askPermissions() }
-                        else -> SetupScreen({ connectGoogle() }, { askPermissions() })
-                    }
-                }
-                HudNav(listOf("Core", "Career", "Hub", "Systems"), tab.intValue) { tab.intValue = it }
             }
         }
     }

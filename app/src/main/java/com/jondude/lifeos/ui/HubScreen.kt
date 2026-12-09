@@ -1,5 +1,6 @@
 package com.jondude.lifeos.ui
 
+import androidx.compose.foundation.background
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
@@ -47,16 +48,17 @@ import java.util.Locale
 fun HubScreen(ctl: AtlasControl, tick: Int, askCalendar: () -> Unit) {
     var sub by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(start = 14.dp, top = 10.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Title("Hub", Modifier.weight(1f))
-            listOf("Today", "Ideas", "Notes").forEachIndexed { i, s ->
-                Label(s, if (sub == i) Holo.cyan else Holo.muted, Modifier.clickable { sub = i }.padding(8.dp))
-            }
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            ScreenHeader("Daily hub", "Hub")
+            Spacer(Modifier.height(8.dp))
+            Segmented(listOf("Today", "Ideas", "Notes"), sub, Modifier.fillMaxWidth()) { sub = it }
         }
-        when (sub) {
-            0 -> TodayTab(tick, askCalendar)
-            1 -> IdeasTab(ctl)
-            else -> NotesTab(ctl)
+        androidx.compose.animation.Crossfade(sub, label = "hub") { tab ->
+            when (tab) {
+                0 -> TodayTab(tick, askCalendar)
+                1 -> IdeasTab(ctl)
+                else -> NotesTab(ctl)
+            }
         }
     }
 }
@@ -69,11 +71,13 @@ private fun dayStart(offsetDays: Int): Long = Calendar.getInstance().apply {
 @Composable
 private fun EventRow(e: Event) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Label(if (e.allDay) "all day" else SimpleDateFormat("h:mm a", Locale.US).format(Date(e.start)), Holo.cyanDim,
-            Modifier.width(78.dp))
+        androidx.compose.foundation.layout.Box(Modifier.width(3.dp).height(34.dp)
+            .background(Holo.cyan, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Body(e.title, size = 16)
-            if (e.location.isNotBlank()) Body(e.location, Holo.muted, 13)
+            Body(e.title, size = 16, weight = androidx.compose.ui.text.font.FontWeight.Medium)
+            Body((if (e.allDay) "All day" else SimpleDateFormat("h:mm a", Locale.US).format(Date(e.start))) +
+                if (e.location.isNotBlank()) " · ${e.location}" else "", Holo.text2, 13)
         }
     }
 }
@@ -96,9 +100,8 @@ private fun TodayTab(tick: Int, askCalendar: () -> Unit) {
     val now = System.currentTimeMillis()
     val resurfaced = remember(ideas.size, tick) { Logic.pickResurface(ideas, now) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label(SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date()), Holo.cyan)
-        Panel("Brief") { Body(brief, size = 16) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Panel("Brief") { Body(brief, size = 16) }
 
         Panel("Calendar · today and tomorrow") {
             if (!hasCal) {
@@ -108,10 +111,10 @@ private fun TodayTab(tick: Int, askCalendar: () -> Unit) {
                 val tomorrow = dayStart(1)
                 val today = events.filter { it.start < tomorrow }
                 val next = events.filter { it.start >= tomorrow }
-                Label("Today")
+                Label("Today", Holo.text3)
                 if (today.isEmpty()) Body("Nothing.", Holo.muted, 15)
                 today.forEach { EventRow(it) }
-                Label("Tomorrow")
+                Label("Tomorrow", Holo.text3)
                 if (next.isEmpty()) Body("Nothing.", Holo.muted, 15)
                 next.forEach { EventRow(it) }
                 Spacer(Modifier.height(4.dp))
@@ -136,16 +139,17 @@ private fun TodayTab(tick: Int, askCalendar: () -> Unit) {
             if (tasks.isEmpty()) Body("Nothing open.", Holo.muted, 15)
             tasks.forEach { t ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Label("○", Holo.cyan, Modifier.clickable { scope.launch { Tasks.complete(ctx, t) } }.padding(8.dp))
+                    CheckCircle(t.done) { scope.launch { Tasks.complete(ctx, t) } }
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Body(t.title, size = 16)
                         if (t.due.isNotBlank()) Label("due ${t.due}", Holo.muted)
                     }
-                    if (!t.google) Label("phone", Holo.muted)
+                    if (!t.google) Pill("On phone", Holo.text2)
                 }
             }
             HoloField(newTask, { newTask = it }, "New task")
-            HoloButton("Add task", enabled = newTask.isNotBlank()) {
+            HoloButton("Add task", filled = true, enabled = newTask.isNotBlank()) {
                 val t = newTask.trim(); newTask = ""
                 scope.launch { Tasks.add(ctx, t) }
             }
@@ -173,11 +177,11 @@ private fun IdeasTab(ctl: AtlasControl) {
     val listening by ctl.listener.listening.collectAsState()
     var text by remember { mutableStateOf("") }
     var showKept by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Panel("Capture") {
             HoloField(text, { text = it }, "An idea, any size", singleLine = false)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HoloButton("Save", enabled = text.isNotBlank()) { Store.ideas.add(Idea(text = text.trim())); text = ""; VaultSync.ideas() }
+                HoloButton("Save", filled = true, enabled = text.isNotBlank()) { Store.ideas.add(Idea(text = text.trim())); text = ""; VaultSync.ideas() }
                 HoloButton(if (listening) "Listening…" else "Dictate", color = Holo.cyanDim) {
                     ctl.listener.listen { heard -> if (!heard.isNullOrBlank()) text = (text + " " + heard).trim() }
                 }
@@ -192,8 +196,9 @@ private fun IdeasTab(ctl: AtlasControl) {
                     Body(i.text, size = 16)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Label(Logic.dayId(i.created), Holo.muted)
-                        Label("keep", Holo.green, Modifier.clickable { Store.ideas.upsert(i.copy(status = "kept")); VaultSync.ideas() }.padding(6.dp))
-                        Label("drop", Holo.muted, Modifier.clickable { Store.ideas.upsert(i.copy(status = "dropped")); VaultSync.ideas() }.padding(6.dp))
+                        Spacer(Modifier.weight(1f))
+                        Pill("Keep", Holo.green, Modifier.pressable { Store.ideas.upsert(i.copy(status = "kept")); VaultSync.ideas() })
+                        Pill("Drop", Holo.text2, Modifier.pressable { Store.ideas.upsert(i.copy(status = "dropped")); VaultSync.ideas() })
                     }
                 }
             }
@@ -219,14 +224,14 @@ private fun NotesTab(ctl: AtlasControl) {
     var body by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val cur = editing
         if (cur == null) {
-            HoloButton("New note") { editing = Note(title = "", body = ""); title = ""; body = ""; msg = "" }
+            HoloButton("New note", filled = true) { editing = Note(title = "", body = ""); title = ""; body = ""; msg = "" }
             if (notes.isEmpty()) Body("No notes yet. Dictate one after a meeting and I'll summarize it.", Holo.muted, 15)
             notes.sortedByDescending { it.updated }.forEach { n ->
-                Panel(modifier = Modifier.clickable { editing = n; title = n.title; body = n.body; msg = "" }) {
-                    Body(n.title.ifBlank { "Untitled" }, size = 18)
+                Panel(modifier = Modifier.pressable(scaleTo = 0.98f) { editing = n; title = n.title; body = n.body; msg = "" }) {
+                    Body(n.title.ifBlank { "Untitled" }, size = 18, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Label(Logic.dayId(n.updated), Holo.muted)
                     Body(n.summary.ifBlank { n.body.take(140) }, Holo.muted, 14)
                 }

@@ -1,0 +1,38 @@
+name: Screenshots
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: screens
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Render every screen
+        run: gradle testDebugUnitTest --tests 'com.jondude.lifeos.ScreenshotTest' --no-daemon --stacktrace
+      - name: Keep the test report if it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-test-report
+          path: app/build/reports/tests
+      - name: Publish the pictures to the screenshots branch
+        run: |
+          cd app/build/screens
+          git init -q
+          git checkout -q -b screenshots
+          git add .
+          git -c user.name="Life OS CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Screens from ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" screenshots
