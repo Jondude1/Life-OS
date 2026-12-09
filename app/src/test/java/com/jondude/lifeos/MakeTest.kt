@@ -34,7 +34,7 @@ class MakeTest {
         // Key order follows the JSON library (Android keeps it; plain JVM org.json doesn't), so compare by column name.
         assertEquals(setOf("Company", "Pay", "Remote"), s.columns.toSet())
         val second = s.columns.zip(s.rows[1]).toMap()
-        assertEquals(mapOf("Company" to "Globex", "Pay" to "", "Remote" to "true"), second)
+        assertEquals(mapOf("Company" to "Globex", "Pay" to "", "Remote" to "Yes"), second)
         val c = Specs.sheet(JSONObject("""{"csv":"A,B\n1,2\n3,4"}"""))
         assertEquals(listOf("A", "B"), c.columns)
         assertEquals(2, c.rows.size)
