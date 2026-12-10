@@ -159,7 +159,7 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
                             ctl.send("How well does ${r.title}${if (r.company.isNotBlank()) " at ${r.company}" else ""} fit what gives me energy? " +
                                 "Be honest about what would drain me, and tell me what I'd need to find out.")
                         }
-                        HoloButton("Prep with Atlas", color = Holo.amber) { goToAtlas(); ctl.startPrep(r.title, r.company) }
+                        HoloButton("Prep", color = Holo.amber) { goToAtlas(); ctl.startPrep(r.title, r.company) }
                         HoloButton("Remove", color = Holo.muted) { Store.roles.remove(r.id); VaultSync.roles() }
                     }
                 }

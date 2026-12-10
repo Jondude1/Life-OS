@@ -46,7 +46,7 @@ fun PeoplePanel(ctl: AtlasControl, goToAtlas: () -> Unit) {
         if (ordered.size > 6) HoloButton(if (showAll) "Show less" else "Show all ${ordered.size}", color = Holo.muted) { showAll = !showAll }
         if (adding) NewPerson { adding = false } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HoloButton("Add someone", filled = people.isEmpty()) { adding = true }
-            if (people.isNotEmpty()) HoloButton("Who should I reach out to?", color = Holo.muted) {
+            if (people.isNotEmpty()) HoloButton("Who next?", color = Holo.muted) {
                 goToAtlas(); ctl.chatOpen = true
                 ctl.send("Look at my people, roles and compass and suggest who I should reach out to this week and why. " +
                     "Then offer to draft a short message to the first one.")

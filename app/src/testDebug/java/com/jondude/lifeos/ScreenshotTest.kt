@@ -227,7 +227,7 @@ class ScreenshotTest {
         shot("2b-career-full") { WithTabs(2) { CareerScreen(ctl) {} } }
     }
 
-    @Test @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
+    @Test @Config(qualifiers = "w393dp-h2700dp-xxhdpi")
     fun systemsFull() { shot("4b-systems-full") { WithTabs(4) { SetupScreen({}, {}) } } }
 
     @Test fun career() {

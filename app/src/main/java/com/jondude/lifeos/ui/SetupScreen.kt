@@ -134,8 +134,8 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         }
 
         Panel("What Atlas can do") {
-            Body("Looks up on its own: calendar, tasks, weather, vault, hub reports, open loops, the house, system status.", size = 14)
-            Body("Does on its own (undo in the digest): ideas, notes, career log, memory, vault journal, open apps and sites, " +
+            Body("Looks up on its own: calendar, tasks, weather, vault, hub reports, open loops, your goals, habits and people, the house, system status.", size = 14)
+            Body("Does on its own (undo in the digest): ideas, notes, career log, memory, journal, top three, goals, habits, people and follow-ups, open apps and sites, " +
                 "directions, timers, alarms, music, flashlight, reminders, research through Hermes, lights and other home commands.", size = 14)
             Body("Waits for your tap: calendar events, tasks, texts, calls, emails (those only open the app, you press Send), " +
                 "Hermes jobs, and locks, doors or alarms.", Holo.amber, 14)
