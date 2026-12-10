@@ -44,8 +44,14 @@ no round trip), refined by asking, or let go. When Nexus can't be reached, the p
 a starter face for common needs (day, week, money, interview, trip, session, people).
 Alongside: an opt-in guided tour (offered once, on or off from Core, Systems or by asking
 Atlas; steps finish themselves when Jon does the thing), and phone-or-tablet detection from
-the screen's smallest width (tablet: side rail, readable widths, two columns when held wide,
-and Atlas told which screen it is building for).
+the screen's smallest width (tablet: readable widths, three pinned faces across, and Atlas
+told which screen it is building for).
+Jon, 2026-12-10, after seeing it: the fixed tabs "should be pinned screens"; "It should be
+minimalist and only make the things that need made in the moment. And it should work out of
+the box, not need for hub tokens." So Core is only the question and his pinned faces; Life,
+Career, Hub and Systems are faces (one screen block each) that open when named and pin like
+any other; the app finds Nexus itself, the vault service lets in his own tailnet devices, and
+Home Assistant connects by one sign-in held on Nexus.
 **Done when:** Jon opens the app to the prompt, asks for something with parts, gets a face
 he keeps using, and brings it back by asking. **Verified by:** release published from green
 CI (unit tests for face reading, editing, recall, starter faces and the tour; rendered

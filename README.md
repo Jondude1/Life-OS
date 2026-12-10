@@ -11,7 +11,7 @@ Version one of Jon's Life OS: **Atlas**, an always-present companion with career
   - Evening check-in: Atlas asks what gave you energy and what drained you, and logs it.
 - **Daily hub** (Hub tab): Today (brief, Google Calendar today and tomorrow, tasks, an idea resurfaced from your inbox), Ideas inbox with resurfacing, and Notes with dictation and summaries.
 - **Atlas speaks first**: a morning brief and an evening check-in as notifications (times in Setup).
-- **Apple calm, Stark light** (Core tab): true black with glass cards, Inter for reading and Rajdhani for titles, spring animations and haptics. Core opens on a greeting, the arc reactor (cyan at rest, green listening, amber thinking), anything waiting on your OK, Atlas's latest word with its live steps, and swipeable glance widgets (next up, weather, tasks, this week's step, ideas, activity). The full conversation and the activity log open as sheets; a floating command bar and tab bar sit at the bottom.
+- **Apple calm, Stark light** (Core tab): true black with glass cards, Inter for reading and Rajdhani for titles, spring animations and haptics. Core opens on a greeting, the arc reactor (cyan at rest, green listening, amber thinking), anything waiting on your OK, Atlas's latest word with its live steps, and swipeable glance widgets (next up, weather, tasks, this week's step, ideas, activity). The full conversation and the activity log open as sheets; a floating command bar sits at the bottom. There is no tab bar: Core is only "What do you need?" and the faces you pin.
 - **Screenshots on every push**: CI renders each screen with sample data and puts the PNGs on the `screenshots` branch.
 - **Atlas acts, not just talks.** It looks things up before it answers and does things for you:
   - *Looks up on its own*: calendar, tasks, weather, vault search and vault answers, the hub's reports, catch-me-up, open loops, the house, system status, the phone.
@@ -37,7 +37,7 @@ Core opens to one question: **What do you need?** Type it, say it, or tap a sugg
 
 **Guided tour.** Off unless you want it: Core offers it once, and you can turn it on or off any time from Core, Systems, or by asking Atlas. It shows one small step at a time, a step clears itself once you've done the thing, and it stays on for as long as you like.
 
-**Phone or tablet.** The app works out which it's on from the screen and builds for it, no setting needed. On a tablet the tabs move to a rail down the side, screens keep to a readable width, and Core and faces spread into two columns when there's room. Atlas is told which screen it's building a face for.
+**Phone or tablet.** The app works out which it's on from the screen and builds for it, no setting needed. On a tablet screens keep to a readable width and pinned faces sit three across. Atlas is told which screen it's building a face for.
 
 ## The workshop
 
@@ -85,22 +85,22 @@ Say things like "my top three today are…", "I went for a walk", "add a goal to
 ## People, backup and working offline
 
 - **People** (Career tab): the people behind the job search, like old coworkers, mentors and people in roles you're curious about. Each has notes, when you last talked and a follow-up date. Atlas mentions follow-ups in the morning brief and the evening check-in, adds people when you mention them, logs a talk when you tell it about one, and drafts a note for you to send yourself. Saved to `Life OS/Career/People.md`.
-- **Backup** (Systems tab): once a day a copy of everything on the phone goes to the vault's hidden `Life OS/.backup/` folder, with a weekly copy kept for two months. You can also save a backup file anywhere, and restore from the vault or a file on a new phone or after a reinstall. Settings and tokens aren't included.
+- **Backup** (Systems): once a day a copy of everything on the phone goes to the vault's hidden `Life OS/.backup/` folder, with a weekly copy kept for two months. You can also save a backup file anywhere, and restore from the vault or a file on a new phone or after a reinstall. Settings and tokens aren't included.
 - **Offline**: when Nexus is out of reach, simple things still happen on the phone and show up in Activity with Undo: "idea: …", "note to self: …", "remember that …", "win: …", "drain: …", "today was a 4", "I went for a walk" (ticks a habit) and "I booked the car service" (ticks a top-three item).
 - **Evening check-in** now says what's still open from today's top three, which habits aren't ticked and who's due a follow-up, and your answer goes into today's journal.
 
 ## Setup
 
 1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
-2. **Brain (Nexus)**: Systems tab. The Nexus address is filled in with the one ATLAS uses; change it if needed. Add the hub token ATLAS uses so Hermes jobs, research and hub questions work. Atlas thinks through the ATLAS server's `/atlas/ask-claude` (Hermes on Nexus, port 8765), the same one DeskGhost and HomeGhost use. Optional fallbacks under "advanced": an Ollama URL, and a Claude API key.
+2. **Brain (Nexus)**: nothing to type. The app finds Nexus on the tailnet by itself, and no hub token is needed unless ATLAS on Nexus was set up to want one (then it goes under Advanced in Systems). Atlas thinks through the ATLAS server's `/atlas/ask-claude` (Hermes on Nexus, port 8765), the same one DeskGhost and HomeGhost use. Optional fallbacks under Advanced in Systems: an Ollama URL, and a Claude API key.
 3. **Memory (Obsidian vault)**: on Nexus, run the vault service from this repo:
    ```
    git clone https://github.com/Jondude1/Life-OS.git ~/Life-OS
    LIFEOS_VAULT=/path/to/your/vault bash ~/Life-OS/nexus/install.sh
    ```
-   It listens on port 8766, writes only inside the vault's `Life OS/` folder, and searches the whole vault so Atlas can recall things. Then tap "Save and test" and "Sync vault now" in Setup. Every chat line also lands in the vault's `Atlas/Daily/` notes through the ATLAS server.
+   It listens on port 8766, lets in your own devices on the tailnet (the same Tailscale login as Nexus) with no token, writes only inside the vault's `Life OS/` folder, and searches the whole vault so Atlas can recall things. Then tap "Test the link" and "Sync vault now" in Systems. Every chat line also lands in the vault's `Atlas/Daily/` notes through the ATLAS server.
 4. **Calendar**: allow calendar access. Life OS reads and writes the Google Calendar already synced on the phone; no extra sign-in.
-5. **Home Assistant** (optional): Systems tab. The address is filled in; paste a long-lived access token from your Home Assistant profile page.
+5. **Home Assistant** (optional): in Systems, tap "Connect Home Assistant" and sign in once the usual way. The sign-in is kept on Nexus (`~/.config/lifeos/home-assistant.json`, readable only by you) and the phone reaches the house through the vault service. A long-lived token under Advanced still works if you prefer it.
 6. **Google Tasks** (optional; tasks stay on the phone until this is done): in Google Cloud Console, in any project, enable the **Google Tasks API**, set up the OAuth consent screen (External, add yourself as a test user), then create an **OAuth client ID → Android** with package `com.jondude.lifeos` and SHA-1 `B7:82:92:D7:22:20:B0:D0:A2:1C:E1:A1:CC:35:39:C2:1E:E3:4F:F1`. Then tap "Connect Google Tasks" in Setup.
 
 ## Vault layout
