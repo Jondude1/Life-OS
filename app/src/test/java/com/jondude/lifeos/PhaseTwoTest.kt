@@ -71,7 +71,8 @@ class PhaseTwoTest {
     @Test fun addsUpRecords() {
         val recs = listOf(rec("100", 1), rec("50.5", 3), rec("", 2), Rec(coll = "other", values = JSONObject().put("balance", "999")))
         assertEquals(150.5, Collections.aggregate(debts, recs, "balance", "sum")!!, 0.001)
-        assertEquals(2.0, Collections.aggregate(debts, recs, "balance", "count")!!, 0.001)
+        // count is every record, filled in or not.
+        assertEquals(3.0, Collections.aggregate(debts, recs, "balance", "count")!!, 0.001)
         assertEquals(75.25, Collections.aggregate(debts, recs, "balance", "avg")!!, 0.001)
         assertEquals(50.5, Collections.aggregate(debts, recs, "balance", "min")!!, 0.001)
         assertEquals(100.0, Collections.aggregate(debts, recs, "balance", "max")!!, 0.001)
