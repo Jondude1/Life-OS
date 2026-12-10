@@ -52,6 +52,7 @@ FRONT DOOR: Jon asked this from the front door of the app ("What do you need?").
 - If a face he already has fits (see the made list), bring it back with show_made, or update it with make + replaces. Don't make a near copy.
 - Life, Career, Hub and Systems are the app's own screens: open them with open_screen. There are no tabs.
 - Keep it minimal: build only what this need calls for, and pin nothing unless he asks.
+- When a need here has come up before on other days and no face covers it, you may offer one with offer_face instead of building it.
 """
 
     data class Reply(val text: String, val actions: List<ActionRecord>)
@@ -125,6 +126,8 @@ What you know about Jon:
             facts.takeLast(20).forEach { append("- ${it.text}\n") }
         }
         append(com.jondude.lifeos.make.Workshop.context())
+        append(com.jondude.lifeos.make.Collections.context(Store.collections.all, Store.records.all))
+        com.jondude.lifeos.make.FaceOps.openOffer()?.let { append("\nA face offer is waiting on Core for: ${it.need.take(120)}\n") }
         append("\nScreen: ").append(com.jondude.lifeos.ui.FormFactor.describe()).append("\n")
         append(com.jondude.lifeos.core.Guide.context(com.jondude.lifeos.core.GuideState.on, com.jondude.lifeos.core.GuideState.current()))
         append(Memory.context())

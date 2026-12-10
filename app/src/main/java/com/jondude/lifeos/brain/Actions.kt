@@ -30,6 +30,8 @@ import com.jondude.lifeos.make.SpecError
 import com.jondude.lifeos.make.Workshop
 import com.jondude.lifeos.work.Proactive
 import org.json.JSONObject
+import com.jondude.lifeos.make.CollectionOps
+import com.jondude.lifeos.make.Collections
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -190,11 +192,40 @@ object Actions {
                 }
             }
             "open_life" -> { LifeOps.openView.value = a.optString("view", "today").lowercase(); Outcome() }
+            "make_collection" -> {
+                val (d, new) = CollectionOps.ensure(Collections.def(a))
+                Outcome(if (new) "collection:${d.name}" else "", note = d.title)
+            }
+            "add_record" -> CollectionOps.add(collectionName(a), recordValues(a)).let { Outcome("record:${it.id}") }
+            "update_record" -> {
+                val (d, r) = findRecord(a) ?: return Outcome(ok = false, note = "no record like that")
+                CollectionOps.update(r, recordValues(a)); Outcome("recordstate:" + r.json().toString(), note = d.title)
+            }
+            "delete_record" -> {
+                val (d, r) = findRecord(a) ?: return Outcome(ok = false, note = "no record like that")
+                CollectionOps.remove(r.id); Outcome("recordback:" + r.json().toString(), note = d.title)
+            }
+            "offer_face" -> {
+                if (a.optString("need").isBlank()) Outcome(ok = false, note = "no need given")
+                else com.jondude.lifeos.make.FaceOps.offer(a.optString("need"), a.optString("reason"), "atlas").let { Outcome("offer:${it.id}") }
+            }
             "home" -> Home.command(a.optString("command")).let { r ->
                 Outcome(ok = !r.startsWith("Couldn't") && !r.contains("isn't connected") && !r.contains("couldn't do"), note = r.take(48))
             }
             else -> Outcome(ok = false)
         }
+    }
+
+    private fun collectionName(a: JSONObject) = a.optString("collection").ifBlank { a.optString("name") }
+
+    /** A record's values: {"values":{...}}, or the fields given straight in the action. */
+    private fun recordValues(a: JSONObject): JSONObject = a.optJSONObject("values") ?: a.optJSONObject("record")
+        ?: JSONObject(a.toString()).apply { listOf("type", "collection", "name", "id", "match").forEach { remove(it) } }
+
+    private fun findRecord(a: JSONObject): Pair<com.jondude.lifeos.make.CollectionDef, com.jondude.lifeos.make.Rec>? {
+        val d = CollectionOps.def(collectionName(a)) ?: return null
+        val q = a.optString("id").ifBlank { a.optString("match") }
+        return Collections.match(d, Store.records.all, q)?.let { d to it }
     }
 
     private fun goalProgress(a: JSONObject): Outcome {
@@ -226,6 +257,7 @@ object Actions {
         }
         return try {
             val (m, edited) = Workshop.make(kind, title, a, replaces = replaces)
+            if (m.kind == Kind.FACE) com.jondude.lifeos.make.FaceOps.ensureCollections(m)
             VaultSync.made(m)
             if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff),
                 "Atlas made: ${m.title}", "${Kind.noun(m.kind).replaceFirstChar { it.uppercase() }} · ${m.summary}. Tap to open it.", "made:${m.id}")
@@ -298,6 +330,10 @@ object Actions {
             "habitday" -> id.split(":").let { (hid, day) -> Store.habits.get(hid)?.let { h -> if (day in h.days) LifeOps.toggleHabit(h, day) } }
             "event" -> id.toLongOrNull()?.let { CalendarRepo.deleteEvent(ctx, it) }
             "gtask", "task" -> Tasks.delete(ctx, rec.undoRef)
+            "collection" -> CollectionOps.dropIfEmpty(id)
+            "record" -> CollectionOps.remove(id)
+            "recordstate", "recordback" -> CollectionOps.put(com.jondude.lifeos.make.Rec.from(JSONObject(id)))
+            "offer" -> Store.offers.remove(id)
         }
         Store.actions.upsert(rec.copy(state = "undone"))
         Feed.note("SYS.UNDO", rec.label, "ok")

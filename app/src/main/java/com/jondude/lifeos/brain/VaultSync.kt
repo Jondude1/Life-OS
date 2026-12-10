@@ -67,6 +67,12 @@ object VaultSync {
         if (m.kind == com.jondude.lifeos.make.Kind.PAGE) Nexus.putFile("$ROOT/Made/$name.html", com.jondude.lifeos.make.Specs.page(m.specJson).html)
     }
 
+    /** A collection, under "Life OS/Collections/": its records as a table, so every figure traces to a row. */
+    fun collection(name: String) = later("collection:$name") {
+        val d = Store.collections.get(name) ?: return@later
+        Nexus.putFile("$ROOT/Collections/${Logic.fileName(d.title)}.md", com.jondude.lifeos.make.Collections.markdown(d, Store.records.all))
+    }
+
     fun journal(text: String) {
         if (!Nexus.vaultConfigured) return
         scope.launch {
@@ -106,5 +112,6 @@ object VaultSync {
         Store.notes.all.forEach { note(it) }
         Store.made.all.forEach { made(it) }
         people(); goals(); habits(); Store.reviews.all.forEach { review(it) }
+        Store.collections.all.forEach { collection(it.name) }
     }
 }

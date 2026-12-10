@@ -28,6 +28,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +50,9 @@ import com.jondude.lifeos.make.Face
 import com.jondude.lifeos.make.FaceBlock
 import com.jondude.lifeos.make.FaceOps
 import com.jondude.lifeos.make.Made
+import com.jondude.lifeos.make.Refine
+import com.jondude.lifeos.make.Collections
+import com.jondude.lifeos.make.Specs
 import com.jondude.lifeos.make.Workshop
 import com.jondude.lifeos.ui.Body
 import com.jondude.lifeos.ui.Check
@@ -72,6 +80,12 @@ import java.util.Locale
 fun FaceView(m: Made, onAsk: (String) -> Unit) {
     val spec = remember(m.spec) { try { Face.spec(m.specJson) } catch (_: Exception) { null } }
     if (spec == null) { DocView("This face couldn't be read."); return }
+    // How the face has been used, read once as it opens, so nothing moves while Jon is looking at it.
+    val now = remember(m.id) { System.currentTimeMillis() }
+    val use = remember(m.id) { FaceOps.opened(m); FaceOps.use(m.id) }
+    var tidyState by remember(m.id) { mutableStateOf("offer") }
+    val tidy = remember(m.id) { Refine.proposal(spec, use, now) }
+    val onUse: (String) -> Unit = { key -> Store.made.get(m.id)?.let { FaceOps.touched(it, key) } }
     // On a wide tablet the face spreads into two columns; on a phone it's one tidy stack.
     val twoCol = com.jondude.lifeos.ui.wide()
     Column(
@@ -85,14 +99,48 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
             Pill(if (spec.pinned) "Pinned to Core" else "Pin to Core", if (spec.pinned) Holo.cyan else Holo.text2,
                 Modifier.pressable { FaceOps.pin(m, !spec.pinned) }, dot = spec.pinned)
         }
+        if (tidy != null && tidyState != "gone") TidyCard(m, tidy, tidyState) { tidyState = it }
+        val blockView: @Composable (Int) -> Unit = { i ->
+            val b = spec.blocks[i]
+            FaceBlockView(m, i, b, onAsk, faded = tidyState == "offer" && Refine.faded(b, use, now)) { onUse(b.key) }
+        }
         if (twoCol && spec.blocks.size > 1) {
             val (a, b) = split(spec.blocks)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { a.forEach { i -> FaceBlockView(m, i, spec.blocks[i], onAsk) } }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { b.forEach { i -> FaceBlockView(m, i, spec.blocks[i], onAsk) } }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { a.forEach { i -> blockView(i) } }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { b.forEach { i -> blockView(i) } }
             }
-        } else spec.blocks.forEachIndexed { i, b -> FaceBlockView(m, i, b, onAsk) }
+        } else spec.blocks.indices.forEach { i -> blockView(i) }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** The face offering to fit how it's used. Nothing changes until Jon says so, and the change can be undone. */
+@Composable
+private fun TidyCard(m: Made, t: com.jondude.lifeos.make.Tidy, state: String, set: (String) -> Unit) {
+    Panel(accent = Holo.cyan) {
+        if (state == "done") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Body("Tidied to fit how you use it.", Holo.text, 15, Modifier.weight(1f))
+                HoloButton("Undo", color = Holo.muted) { Workshop.undo(m.id); set("gone") }
+            }
+        } else {
+            Body("This face has drifted from how you use it.", Holo.text, 16, weight = FontWeight.Medium)
+            Body("I can tidy it: ${t.sentence.replaceFirstChar { it.lowercase() }}", Holo.text2, 14)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HoloButton("Tidy it", filled = true) { Store.made.get(m.id)?.let { FaceOps.tidy(it, t) }; set("done") }
+                HoloButton("Keep it as it is", color = Holo.muted) { FaceOps.keepAsIs(m); set("gone") }
+            }
+        }
+    }
+}
+
+/** Counts a tap anywhere in a block as using it, without taking the tap away from what's under the finger. */
+private fun Modifier.onTap(f: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val up = waitForUpOrCancellation(PointerEventPass.Initial)
+        if (up != null && (up.position - down.position).getDistance() < viewConfiguration.touchSlop) f()
     }
 }
 
@@ -101,7 +149,7 @@ private fun split(blocks: List<FaceBlock>): Pair<List<Int>, List<Int>> {
     fun weight(b: FaceBlock) = when (b.type) {
         "text" -> 1 + b.args.optString("text").length / 160
         "checklist", "numbers", "actions" -> 1 + (b.args.optJSONArray("items")?.length() ?: 0) / 2
-        "scratch" -> 3; "compass" -> 4; else -> 3
+        "scratch" -> 3; "compass" -> 4; "custom" -> 1 + b.args.optInt("height", 220) / 100; "collection" -> 4; else -> 3
     }
     val a = mutableListOf<Int>(); val b = mutableListOf<Int>()
     var wa = 0; var wb = 0
@@ -110,14 +158,24 @@ private fun split(blocks: List<FaceBlock>): Pair<List<Int>, List<Int>> {
 }
 
 @Composable
-private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit) {
+private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit, faded: Boolean = false, onUse: () -> Unit = {}) {
     val title = b.title.ifBlank { if (b.live) Face.liveName(b.type) else "" }
+    // A block Jon keeps passing over folds to one quiet line; a tap opens it again.
+    var open by remember(m.id, b.key) { mutableStateOf(!faded) }
+    if (!open) {
+        Row(Modifier.fillMaxWidth().pressable { open = true; onUse() }.background(Holo.fill, Holo.capsule).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Body(Refine.name(b), Holo.text3, 14, Modifier.weight(1f))
+            Body("Unused lately ›", Holo.text3, 12)
+        }
+        return
+    }
     val accent = when (b.type) { "actions" -> Holo.cyan; "numbers" -> Holo.green; "checklist" -> Holo.amber; else -> Holo.hairline }
     if (b.type == "text" && b.title.isBlank()) {
         Box(Modifier.padding(horizontal = 4.dp)) { DocInline(b.args.optString("text")) }
         return
     }
-    Panel(title.ifBlank { null }, accent = if (b.type == "checklist" || b.type == "numbers") Holo.hairline else accent) {
+    Panel(title.ifBlank { null }, modifier = Modifier.onTap(onUse), accent = if (b.type == "checklist" || b.type == "numbers") Holo.hairline else accent) {
         when (b.type) {
             "text" -> DocInline(b.args.optString("text"))
             "checklist" -> ChecklistBlock(m, i, b)
@@ -136,6 +194,8 @@ private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit
             "journal" -> JournalBlock(b.args.optInt("days", 7).coerceIn(1, 31))
             "step" -> StepBlock()
             "made" -> MadeBlock(m, b)
+            "collection" -> CollectionBlockView(b, onUse)
+            "custom" -> CustomBlockView(m, i, b)
         }
     }
 }
@@ -175,21 +235,32 @@ private fun ChecklistBlock(m: Made, bi: Int, b: FaceBlock) {
 @Composable
 private fun NumbersBlock(m: Made, bi: Int, b: FaceBlock) {
     val arr = b.args.optJSONArray("items") ?: return
+    val defs by Store.collections.items.collectAsState()
+    val recs by Store.records.items.collectAsState()
     var editing by remember { mutableIntStateOf(-1) }
     var draft by remember { mutableStateOf("") }
     for (ii in 0 until arr.length()) {
         val it = arr.optJSONObject(ii) ?: continue
-        val v = it.optString("value")
+        val from = it.optString("from")
+        // A figure from a collection is worked out from its records each time, and isn't typed over.
+        val ref = Collections.ref(from)
+        val def = ref?.let { r -> defs.firstOrNull { d -> d.name == r.first } }
+        val v = if (ref != null) def?.let { d -> Collections.aggregate(d, recs, ref.second, it.optString("op", "sum"))?.let { n -> Specs.fmt(Math.round(n * 100) / 100.0) } }.orEmpty()
+            else it.optString("value")
+        val note = if (ref != null) {
+            val n = def?.let { d -> recs.count { r -> r.coll == d.name } } ?: 0
+            if (def == null) "From a collection that isn't set up yet" else "From $n record${if (n == 1) "" else "s"} in ${def.title}"
+        } else it.optString("note")
         if (ii > 0) Hairline()
-        if (editing == ii) {
+        if (editing == ii && ref == null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HoloField(draft, { draft = it }, it.optString("label"), Modifier.weight(1f))
                 HoloButton("Save", color = Holo.green) { FaceOps.save(m, Face.setNumber(m.specJson, bi, ii, draft)); editing = -1 }
             }
-        } else Row(Modifier.fillMaxWidth().pressable { editing = ii; draft = v }, verticalAlignment = Alignment.CenterVertically) {
+        } else Row(Modifier.fillMaxWidth().pressable { if (ref == null) { editing = ii; draft = v } }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Body(it.optString("label"), Holo.text2, 14)
-                it.optString("note").takeIf { n -> n.isNotBlank() }?.let { n -> Body(n, Holo.text3, 12) }
+                note.takeIf { n -> n.isNotBlank() }?.let { n -> Body(n, Holo.text3, 12) }
             }
             // Blank is shown as unknown, never as zero.
             if (v.isBlank()) Pill("unknown", Holo.text3)

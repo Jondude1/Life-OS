@@ -62,4 +62,62 @@ object FaceOps {
             m
         } catch (_: SpecError) { null }
     }
+
+    /** Makes any collection a face's blocks describe, so its records have somewhere to go before it's first opened. */
+    fun ensureCollections(m: Made) {
+        val spec = runCatching { Face.spec(m.specJson) }.getOrNull() ?: return
+        spec.blocks.filter { it.type == "collection" && it.args.has("fields") }.forEach { b ->
+            runCatching { CollectionOps.ensure(Collections.def(JSONObject().put("name", b.args.optString("name"))
+                .put("title", b.title.ifBlank { b.args.optString("name") }).put("fields", b.args.optJSONArray("fields")))) }
+        }
+    }
+
+    // ---------- Refining from use ----------
+
+    fun use(id: String): FaceUse = Store.faceUse.get(id) ?: FaceUse(id)
+
+    /** Jon opened the face: counts toward settling it, and toward fading blocks he passes over. */
+    fun opened(m: Made) {
+        val spec = runCatching { Face.spec(m.specJson) }.getOrNull() ?: return
+        if (spec.screen != null) return
+        Store.faceUse.upsert(Refine.opened(use(m.id), spec.blocks.map { it.key }, System.currentTimeMillis()))
+    }
+
+    /** Jon used a block: ticked, typed, tapped. */
+    fun touched(m: Made, key: String) {
+        if (key.isBlank()) return
+        Store.faceUse.upsert(Refine.touched(use(m.id), key, System.currentTimeMillis()))
+    }
+
+    /** "Keep it as it is": no tidy is offered for this face for a while. */
+    fun keepAsIs(m: Made) = Store.faceUse.upsert(use(m.id).copy(dismissed = System.currentTimeMillis()))
+
+    /** Applies an offered tidy. It replaces the face like any edit, so Undo puts the old one back. */
+    fun tidy(m: Made, t: Tidy): Made {
+        val (n, _) = Workshop.make(Kind.FACE, m.title, Refine.apply(m.specJson, t), source = m.source, replaces = m.id)
+        // The kept blocks start fresh, so nothing fades again straight away.
+        val u = use(m.id)
+        Store.faceUse.upsert(u.copy(blocks = t.blocks.associate { it.key to u.block(it.key).copy(opensSince = 0) }))
+        VaultSync.made(n)
+        return n
+    }
+
+    // ---------- Faces offered for needs that keep coming back ----------
+
+    fun openOffer(): Offer? = Store.offers.all.filter { it.state == "open" }.maxByOrNull { it.created }
+
+    /** Looks for a need that keeps coming back and, when there is one and no offer is waiting, puts one up. */
+    fun noticeNeeds(now: Long = System.currentTimeMillis()): Offer? {
+        if (openOffer() != null) return null
+        val c = NeedWatch.candidates(Store.chat.all, all(), Store.offers.all, now).firstOrNull() ?: return null
+        return NeedWatch.offerFor(c, now).also { Store.offers.add(it) }
+    }
+
+    fun offer(need: String, reason: String, source: String = "atlas"): Offer {
+        Store.offers.all.filter { it.state == "open" }.forEach { Store.offers.upsert(it.copy(state = "replaced")) }
+        val key = NeedWatch.words(need).firstOrNull() ?: Collections.slug(need).take(20)
+        return Offer(key = key, need = need.trim().take(300), reason = reason.trim().take(200), source = source).also { Store.offers.add(it) }
+    }
+
+    fun answer(o: Offer, yes: Boolean) = Store.offers.upsert(o.copy(state = if (yes) "accepted" else "declined"))
 }

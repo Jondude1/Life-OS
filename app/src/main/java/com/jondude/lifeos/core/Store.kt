@@ -83,6 +83,17 @@ object Store {
         private set
     lateinit var people: Col<Person>
         private set
+    /** Collections Atlas made for his faces, and their records. */
+    lateinit var collections: Col<com.jondude.lifeos.make.CollectionDef>
+        private set
+    lateinit var records: Col<com.jondude.lifeos.make.Rec>
+        private set
+    /** How each face is used, so it can refine itself. Phone only. */
+    lateinit var faceUse: Col<com.jondude.lifeos.make.FaceUse>
+        private set
+    /** Faces offered for needs that keep coming back. */
+    lateinit var offers: Col<com.jondude.lifeos.make.Offer>
+        private set
 
     fun today(): String = Logic.dayId(System.currentTimeMillis())
     fun big3Today(): Big3 = big3.get(today()) ?: Big3(today())
@@ -112,6 +123,10 @@ object Store {
         big3 = Col<Big3>(File(dir, "big3.json"), { it.json() }, { Big3.from(it) }) { it.day }
         reviews = Col<Review>(File(dir, "reviews.json"), { it.json() }, { Review.from(it) }) { it.week }
         people = Col<Person>(File(dir, "people.json"), { it.json() }, { Person.from(it) }) { it.id }
+        collections = Col(File(dir, "collections.json"), { it.json() }, { com.jondude.lifeos.make.CollectionDef.from(it) }) { it.name }
+        records = Col(File(dir, "records.json"), { it.json() }, { com.jondude.lifeos.make.Rec.from(it) }) { it.id }
+        faceUse = Col(File(dir, "face-use.json"), { it.json() }, { com.jondude.lifeos.make.FaceUse.from(it) }) { it.id }
+        offers = Col(File(dir, "offers.json"), { it.json() }, { com.jondude.lifeos.make.Offer.from(it) }) { it.id }
         com.jondude.lifeos.make.Workshop.init(ctx)
         com.jondude.lifeos.brain.Memory.init(ctx)
         compassFile = File(dir, "compass.md")

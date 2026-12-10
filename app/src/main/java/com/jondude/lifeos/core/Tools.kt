@@ -14,13 +14,14 @@ import org.json.JSONObject
 object Tools {
     val SENSE = setOf(
         "agenda", "tasks", "weather", "vault_search", "ask_vault", "ask_hub", "catch_me_up",
-        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made", "life", "people",
+        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made", "life", "people", "records",
     )
     val GREEN = setOf(
         "add_idea", "add_note", "log_energy", "add_role", "set_step", "remember", "vault_note",
         "open", "navigate", "set_timer", "set_alarm", "media", "flashlight", "remind", "research", "home",
         "make", "show_made", "pin_face", "open_screen", "guide",
         "set_top3", "done_top3", "add_goal", "goal_progress", "add_habit", "check_habit", "journal", "add_win", "open_life", "add_person", "log_contact",
+        "make_collection", "add_record", "update_record", "delete_record", "offer_face",
     )
     val AMBER = setOf("add_event", "add_task", "complete_task", "text", "call", "email", "hermes_job")
 
@@ -94,6 +95,12 @@ object Tools {
         "people" -> "PEOPLE.READ"
         "add_person" -> "PEOPLE.WRITE"
         "log_contact" -> "PEOPLE.TOUCH"
+        "records" -> "RECORDS.READ"
+        "make_collection" -> "RECORDS.NEW"
+        "add_record" -> "RECORDS.WRITE"
+        "update_record" -> "RECORDS.EDIT"
+        "delete_record" -> "RECORDS.DELETE"
+        "offer_face" -> "FACE.OFFER"
         else -> "DENIED." + type.uppercase().take(12)
     }
 
@@ -140,6 +147,11 @@ object Tools {
         "open_life" -> "Opened ${a.optString("view", "Life")}"
         "add_person" -> "Added to your people: ${a.optString("name")}" + a.optString("company").let { if (it.isBlank()) "" else " ($it)" }
         "log_contact" -> "Talked with ${a.optString("name")}" + a.optString("next").let { if (it.isBlank()) "" else ", follow up $it" }
+        "make_collection" -> "New collection: ${a.optString("title").ifBlank { a.optString("name") }}"
+        "add_record" -> "Added a record to ${a.optString("collection")}"
+        "update_record" -> "Changed a record in ${a.optString("collection")}"
+        "delete_record" -> "Removed a record from ${a.optString("collection")}"
+        "offer_face" -> "Offered a face: ${a.optString("need").take(80)}"
         else -> "Asked to ${type.replace('_', ' ')}, which Atlas won't do"
     }
 
@@ -225,6 +237,13 @@ open_screen {name: "life"|"career"|"hub"|"systems", pin: false} - bring up one o
   Life (top three, goals, habits, journal, review), Career (energy log, compass, roles, people, this week's step),
   Hub (calendar, tasks, ideas, notes, everything you've made) and Systems (settings). Core has no tabs; these open when asked.
   Core is minimal: the question and his pinned faces. Make a face only when the need in front of him calls for one.
+COLLECTIONS (records the app doesn't keep yet, like debts, payouts, parts or care items; kept on the phone and in the vault's Life OS/Collections/):
+make_collection {name, title, fields: [{name, type, options}]} - types: text, number, money, date (YYYY-MM-DD), choice (with options), yesno. Up to 12 fields.
+  Make one only when a face needs records his data doesn't already hold (never for goals, habits, people, roles, ideas or tasks, which have their own).
+add_record {collection, values: {field: value}}; update_record {collection, match: "id or a word in the record", values}; delete_record {collection, match}
+records {collection} - read a collection's records (a lookup). Real figures only: a value he hasn't given stays blank, never guessed.
+offer_face {need, reason} - when a need keeps coming back across days and no face covers it, offer one: a quiet card on Core says the reason and asks.
+  Offer, never build unasked; build it only after he says yes. One offer at a time; don't offer again for something he declined.
 guide {on: true|false} - turn the guided tour of the app on or off when he asks; offer it if he seems unsure how something works
 
 You never buy anything, move money, sign anything or change account settings. Say so if asked.

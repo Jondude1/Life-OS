@@ -45,6 +45,11 @@ object Sense {
                 }
                 "read_made" -> Workshop.find(a.optString("title").ifBlank { a.optString("id") })?.let { Workshop.describe(it) }
                     ?: "Nothing made by that name."
+                "records" -> {
+                    val name = a.optString("collection").ifBlank { a.optString("name") }
+                    com.jondude.lifeos.make.CollectionOps.def(name)?.let { com.jondude.lifeos.make.Collections.describe(it, Store.records.all) }
+                        ?: "There's no \"$name\" collection. Collections: " + Store.collections.all.joinToString(", ") { it.name }.ifBlank { "none yet" }
+                }
                 else -> "Unknown lookup."
             }
         } catch (e: Exception) {

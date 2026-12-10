@@ -126,6 +126,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val jobs by Jobs.running.collectAsState()
     val nexus by Links.nexus.collectAsState()
     val made by Store.made.items.collectAsState()
+    val offers by Store.offers.items.collectAsState()
     var input by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
     val tablet = form() == Form.TABLET
@@ -140,6 +141,8 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
         if (Links.nexus.value == true) com.jondude.lifeos.act.Home.refresh()
         Weather.brief(ctx)
         Tasks.refresh(ctx)
+        // A need that keeps coming back in what he asks gets one quiet offer of a face. Nothing is built unasked.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.jondude.lifeos.make.FaceOps.noticeNeeds() } }
     }
 
     val state = when {
@@ -206,6 +209,14 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             // ── Anything waiting on an OK
             pending.forEach { rec -> ApprovalCard(rec, onApprove = { h.confirm(); scope.launch { Actions.confirm(ctx, rec) } },
                 onDecline = { Actions.decline(rec) }) }
+
+            // ── A face offered for a need that keeps coming back, built only if he says yes
+            offers.filter { it.state == "open" }.maxByOrNull { it.created }?.let { o ->
+                OfferCard(o, onYes = {
+                    h.confirm(); com.jondude.lifeos.make.FaceOps.answer(o, true)
+                    ctl.chatOpen = true; ctl.send("Build me a face for this: ${o.need}", door = true)
+                }, onNo = { com.jondude.lifeos.make.FaceOps.answer(o, false) })
+            }
 
             // ── Focus mode (interview prep, check-in)
             AnimatedVisibility(focus.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -325,6 +336,19 @@ private fun ChatGlyph(color: Color, size: Dp) {
         drawRoundRect(color, Offset(w * 0.06f, hgt * 0.1f), Size(w * 0.88f, hgt * 0.62f), CornerRadius(w * 0.2f, w * 0.2f), style = Stroke(s))
         drawLine(color, Offset(w * 0.3f, hgt * 0.72f), Offset(w * 0.22f, hgt * 0.92f), s, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.22f, hgt * 0.92f), Offset(w * 0.48f, hgt * 0.72f), s, cap = StrokeCap.Round)
+    }
+}
+
+/** One offer of a face, with the reason it's being offered. Saying no keeps it from coming back for months. */
+@Composable
+private fun OfferCard(o: com.jondude.lifeos.make.Offer, onYes: () -> Unit, onNo: () -> Unit) {
+    Panel(accent = Holo.cyan) {
+        Body(o.reason, Holo.text2, 14)
+        Body("Want a face for it?", Holo.text, 16, weight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HoloButton("Make it", filled = true, onClick = onYes)
+            HoloButton("No thanks", color = Holo.muted, onClick = onNo)
+        }
     }
 }
 

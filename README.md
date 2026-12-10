@@ -34,6 +34,10 @@ Core opens to one question: **What do you need?** Type it, say it, or tap a sugg
 - **Held blocks** keep what you put in them: a checklist, figures (blank shows as *unknown*, never zero), a scratch pad, and buttons that either ask Atlas something or run one of Atlas's own actions (amber ones still wait for your tap).
 - Faces are kept in Hub → Made and the vault's `Life OS/Made/`. Pin the ones you use to Core, say "bring back the trip board" to reopen one (it opens on the phone straight away), ask Atlas to change one, or delete it.
 - When Nexus can't be reached, the phone builds a starter face for common needs.
+- **Records** a face needs that the app doesn't keep yet (debts, payouts, parts) go in a collection Atlas makes with the face: add and edit them right on the face, figures add them up, and each collection is mirrored to `Life OS/Collections/` in the vault.
+- A **custom block** is a small page Atlas writes when no other block fits (a calculator, a picker). It has no network, reads only the data it names, and acts through Atlas's own action zones, only right after you tap it.
+- **Faces fit themselves to how you use them.** A block you keep passing over folds to one line, and the face offers a one-sentence tidy you can accept, undo or turn down. Nothing changes on its own.
+- **Offered, never built unasked.** When a need keeps coming back on different days, Core shows one card asking if you want a face for it.
 
 **Guided tour.** Off unless you want it: Core offers it once, and you can turn it on or off any time from Core, Systems, or by asking Atlas. It shows one small step at a time, a step clears itself once you've done the thing, and it stays on for as long as you like.
 

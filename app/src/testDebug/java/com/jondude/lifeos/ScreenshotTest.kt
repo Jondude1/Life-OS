@@ -62,6 +62,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.jondude.lifeos.ui.LocalScreens
 import com.jondude.lifeos.make.FaceOps
 import org.junit.Rule
+import com.jondude.lifeos.make.CollectionOps
+import com.jondude.lifeos.make.Collections
+import com.jondude.lifeos.make.FaceUse
+import com.jondude.lifeos.make.Offer
+import com.jondude.lifeos.make.Refine
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -109,6 +114,8 @@ class ScreenshotTest {
         val a = Feed.start("CALENDAR.QUERY", "tomorrow"); Feed.finish(a, "ok", "2 events")
         val b = Feed.start("REMINDER.SET", "9:30 look over the role"); Feed.finish(b, "ok")
         Feed.note("CALENDAR.ADD", "Recruiter call", "wait")
+        Store.collections.replaceAll(emptyList()); Store.records.replaceAll(emptyList())
+        Store.faceUse.replaceAll(emptyList()); Store.offers.replaceAll(emptyList())
         seedMade()
         seedLife()
     }
@@ -378,4 +385,48 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
     fun tabletLife() { LifeOps.openView.value = "today"; screenShot("10d-tablet-life", "life") }
+
+    // ---------- Phase 2, the rest: collections, custom blocks, tidying from use, offered faces ----------
+
+    /** A face that keeps its own records, adds them up, and has a small page of its own. Sample data only. */
+    private fun recordsFace(): String {
+        val id = Workshop.make(Kind.FACE, "Paying things down", JSONObject("""{"need":"get on top of what I owe","blocks":[
+            {"type":"numbers","title":"Where it stands","items":[{"label":"Total owed","from":"debts.balance","op":"sum","unit":"$"},
+                {"label":"Accounts","from":"debts.balance","op":"count"},{"label":"Monthly target","value":"","unit":"$","note":"not set yet"}]},
+            {"type":"collection","title":"Debts","name":"debts","fields":["Lender",{"name":"Balance","type":"money"},{"name":"Due","type":"date"}]},
+            {"type":"custom","title":"Payoff calculator","height":150,"reads":["collection:debts"],
+             "html":"<style>body{font-family:sans-serif;color:#EBF5FF;margin:0}b{color:#30D158;font-size:22px}</style><div>Paying <b>$400</b> a month clears it in about <b>8 months</b>.</div>"}
+        ]}""")).first
+        FaceOps.ensureCollections(id)
+        CollectionOps.add("debts", JSONObject("""{"Lender":"Card A","Balance":"1,240","Due":"2026-12-28"}"""))
+        CollectionOps.add("debts", JSONObject("""{"Lender":"Car loan","Balance":"1,980","Due":"2027-01-05"}"""))
+        return id.id
+    }
+
+    @Test @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    fun faceRecords() { val id = recordsFace(); shot("11-face-records") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    fun faceTidy() {
+        // Lived with for ten days: the steps get used every time; the budget and the buttons never do.
+        val id = richFace()
+        val spec = Face.spec(Store.made.get(id)!!.specJson)
+        val keys = spec.blocks.map { it.key }
+        val now = System.currentTimeMillis()
+        var u = FaceUse(id)
+        for (d in 10 downTo 1) {
+            val t = now - d * Refine.DAY
+            u = Refine.opened(u, keys, t)
+            u = Refine.touched(u, spec.blocks.first { it.type == "checklist" }.key, t)
+            u = Refine.touched(u, spec.blocks.first { it.type == "scratch" }.key, t)
+        }
+        Store.faceUse.upsert(u)
+        shot("11b-face-tidy") { MadeScreen(id, {}, {}, gl = false) }
+    }
+
+    @Test fun coreOffer() {
+        Store.offers.add(Offer(key = "invoice", need = "which invoices are still unpaid", reason = "You've come back to \"invoices\" on 3 different days lately."))
+        val ctl = AtlasControl(rule.activity)
+        shot("9f-door-offer") { AtlasScreen(ctl, 0) }
+    }
 }

@@ -13,10 +13,12 @@ milestones, habits with streaks, journal, weekly review), people tracking, the w
 (sheets, charts, docs, pages, 3D models), morning brief and evening check-in, a Nexus vault
 service (port 8766, live and verified 2026-12-09), and a self-updater fed by CI releases.
 
-The front door and the first self-building faces landed on 2026-12-10 (Phase 2 below, the current focus): Core
+The front door and the self-building faces landed on 2026-12-10 (Phase 2 below, now complete): Core
 opens to "What do you need?", Atlas builds a face for a need with parts, faces are kept,
 pinned and recalled, an opt-in guided tour walks through the app, and the layout shapes
-itself to a phone or a tablet on its own.
+itself to a phone or a tablet on its own. Faces now refine themselves from use, can hold
+a custom block and their own records, and are offered (never built unasked) when a need
+keeps coming back.
 
 ## Phase 1 — Make it Jon's (in flight, 2026-12-09)
 Pillars: all. First-run seed of Jon's real compass, energy log, roles, people, goals,
@@ -60,17 +62,29 @@ tablet, which no build can check.
 Jon, 2026-12-10: "This is the next phase, the others are irrelevant after that phase, as
 the app builds itself after this phase." So this is the last phase built by hand. Once it is
 done, what follows is built by the app itself, as faces, when Jon asks for it.
-**Still to do in this phase, in order:**
-1. *Faces that refine themselves from use*: blocks he never touches fade or drop, the ones
-   he uses move up, and Atlas offers (never forces) a change when a face drifts from use.
-2. *A custom block*: for anything the fixed blocks can't show, Atlas writes a sandboxed
-   page block inside the face, reading his data through a read-only bridge and acting only
-   through the same action zones. This is what lets the app build what it doesn't have yet.
-3. *New data the faces can hold*: a face that needs a record the app doesn't keep yet (a
-   debt, a payout, a care item) gets a typed collection made for it, mirrored to the vault,
-   so the figures trace to records (law 2) instead of living in one face.
-4. *Faces Atlas proposes*: when a need keeps coming back, Atlas offers a face for it and
-   Jon says yes or no; nothing is built unasked.
+**The rest of this phase, built 2026-12-10 (the release after 1.0.16):**
+1. *Faces that refine themselves from use*: the phone counts opens and touches per block
+   (kept on the phone only). Once a face has been lived with (6 opens over 7 days), a block
+   he can act on that he has passed over the last 6 opens folds to one line he can tap
+   open. The face then offers a tidy in one sentence (used blocks up, empty untouched
+   ones away, kept-but-quiet ones to the bottom); "Tidy it" can be undone, "Keep it as it
+   is" quiets the offer for 30 days. Nothing changes on its own except the fold.
+2. *A custom block*: a page Atlas writes inside the face, in a web view with no network, no
+   files and no links out. It reads only the data it names (`reads`) through a read-only
+   bridge, keeps its own state in the face, and acts only through Atlas's own action zones,
+   only right after Jon touches it, at most six a minute.
+3. *New data the faces can hold*: typed collections (text, number, money, date, choice,
+   yes/no) made with the face or by Atlas, records added and edited right on the face,
+   mirrored to the vault as `Life OS/Collections/<name>.md`, backed up with the rest, and
+   figures on a face that add them up (`"from":"debts.balance"`), so numbers trace to
+   records (law 2). A blank stays unknown, never zero.
+4. *Faces offered, never built unasked*: when the same need comes up in what Jon asks on
+   3 different days within 3 weeks and no face covers it, Core shows one quiet card with
+   the reason; Atlas can offer one in conversation too. "Make it" builds it; "No thanks"
+   keeps it from coming back for 90 days.
+**Verified by:** green CI (unit tests for collections, refining, offers and the custom
+block's limits; phone and tablet screenshots of a records face, a tidy offer and the Core
+offer card); then Jon's use, which no build can check. Phase 2 is then complete.
 
 ## After Phase 2: what the app builds for itself
 

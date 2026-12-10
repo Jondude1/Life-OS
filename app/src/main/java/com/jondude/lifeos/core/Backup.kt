@@ -49,6 +49,7 @@ object Backup {
         fun n(k: String) = c[k] ?: 0
         return listOf("${n("chat")} messages", "${n("notes")} notes", "${n("ideas")} ideas", "${n("goals")} goals",
             "${n("habits")} habits", "${n("journal")} journal days", "${n("people")} people", "${n("made")} made")
+            .plus(listOfNotNull(n("records").takeIf { it > 0 }?.let { "$it records" }))
             .joinToString(", ")
     }
 

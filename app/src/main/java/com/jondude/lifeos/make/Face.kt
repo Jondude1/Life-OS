@@ -9,11 +9,12 @@ import org.json.JSONObject
  * figures, a scratch pad); the live blocks are windows onto his real data (today's top three, his people,
  * the calendar), so a face is never a stale copy. Buttons on a face act through the same action layer Atlas uses.
  */
-data class FaceBlock(val type: String, val title: String = "", val args: JSONObject = JSONObject()) {
+data class FaceBlock(val type: String, val title: String = "", val args: JSONObject = JSONObject(), val key: String = "") {
     fun json(): JSONObject {
         val o = JSONObject(args.toString())
         o.put("type", type)
         if (title.isNotBlank()) o.put("title", title) else o.remove("title")
+        if (key.isNotBlank()) o.put("key", key)
         return o
     }
     val live: Boolean get() = type in Face.LIVE
@@ -35,10 +36,17 @@ data class FaceSpec(val need: String, val blocks: List<FaceBlock>, val pinned: B
 
 object Face {
     /** Blocks that show Jon's real data as it is right now. */
-    val LIVE = setOf("top3", "habits", "goals", "people", "roles", "calendar", "tasks", "compass", "ideas", "journal", "step", "made")
+    val LIVE = setOf("top3", "habits", "goals", "people", "roles", "calendar", "tasks", "compass", "ideas", "journal", "step", "made", "collection")
     /** Blocks that keep what Jon (or Atlas) puts in them, inside the face. */
     val HELD = setOf("text", "numbers", "checklist", "scratch", "actions")
-    val TYPES = LIVE + HELD + "screen"
+    /**
+     * A custom block: a small page Atlas writes for anything the other blocks can't show. It runs sandboxed, reads only
+     * the data it names through a read-only bridge, and acts only through Atlas's own action zones.
+     */
+    const val CUSTOM = "custom"
+    val TYPES = LIVE + HELD + "screen" + CUSTOM
+    /** What a custom block may ask to read. Collections are read as "collection:<name>". */
+    val READABLE = listOf("top3", "habits", "goals", "people", "roles", "calendar", "tasks", "ideas", "journal", "step", "compass")
 
     /**
      * The app's own screens, as faces: Life, Career, Hub and Systems. Made the first time Jon asks for one,
@@ -89,6 +97,8 @@ object Face {
         "scratch" to listOf("scratch", "scratchpad", "notes", "note", "pad", "jot", "freeform", "textarea"),
         "actions" to listOf("actions", "buttons", "quick_actions", "shortcuts", "do"),
         "screen" to listOf("screen", "app_screen", "builtin", "built_in"),
+        "custom" to listOf("custom", "html", "web", "widget", "embed", "mini_app", "miniapp", "page_block", "canvas", "interactive"),
+        "collection" to listOf("collection", "records", "database", "db", "tracker", "record_list", "rows"),
         "top3" to listOf("top3", "top_three", "big3", "big_three", "priorities"),
         "habits" to listOf("habits", "habit"),
         "goals" to listOf("goals", "goal"),
@@ -124,6 +134,13 @@ object Face {
             if (blocks.size >= 16) break
         }
         if (blocks.isEmpty()) throw SpecError("a face needs at least one block")
+        // Each block gets a lasting key, so how it's used is remembered across changes to the face.
+        val seen = mutableMapOf<String, Int>()
+        blocks.replaceAll { b ->
+            val base = b.key.ifBlank { b.type + ":" + Collections.slug(b.title.ifBlank { b.args.optString("name") }) }.take(60)
+            val n = seen.merge(base, 1, Int::plus)!!
+            b.copy(key = if (n == 1) base else "$base#$n")
+        }
         // A screen face is the app screen itself: the whole face, nothing stacked around it.
         blocks.firstOrNull { it.type == "screen" }?.let { sc -> blocks.clear(); blocks += sc }
         val need = (o.optString("need").ifBlank { o.optString("purpose") }).trim().take(300)
@@ -140,6 +157,7 @@ object Face {
             else -> "text"
         }
         val title = b.optString("title").ifBlank { b.optString("heading") }.ifBlank { b.optString("label") }.trim().take(80)
+        val key = b.optString("key").trim().take(60)
         val a = JSONObject()
         when (type) {
             "text" -> {
@@ -154,8 +172,14 @@ object Face {
                     val raw = it?.opt("value")
                     // A figure is real or it's blank: never a guess. Blank shows as "unknown" until someone fills it.
                     val value = when (raw) { null, JSONObject.NULL -> ""; is Number -> Specs.fmt(raw.toDouble()); else -> raw.toString().trim() }
-                    put(JSONObject().put("label", label.take(60)).put("value", value.take(40))
-                        .put("unit", it?.optString("unit").orEmpty().take(20)).put("note", it?.optString("note").orEmpty().take(200)))
+                    val o = JSONObject().put("label", label.take(60)).put("value", value.take(40))
+                        .put("unit", it?.optString("unit").orEmpty().take(20)).put("note", it?.optString("note").orEmpty().take(200))
+                    // A figure can come from a collection's records instead of being typed: "from":"debts.balance".
+                    val src = it
+                    if (src != null) Collections.ref(src.optString("from").ifBlank { src.optString("source") })?.let { (c, f) ->
+                        o.put("from", "$c.$f").put("op", Collections.op(src.optString("op").ifBlank { src.optString("of") })).put("value", "")
+                    }
+                    put(o)
                 }
             })
             "checklist" -> a.put("items", JSONArray().apply {
@@ -166,6 +190,27 @@ object Face {
                         .put("due", it?.optString("due").orEmpty().take(10)))
                 }
             })
+            "custom" -> {
+                val html = b.optString("html").ifBlank { b.optString("content") }.ifBlank { b.optString("body") }.ifBlank { b.optString("svg") }
+                if (html.isBlank()) return null
+                if (html.length > 24000) throw SpecError("a custom block's html is too long (keep it under 24,000 characters)")
+                a.put("html", html)
+                a.put("reads", JSONArray().apply { readsOf(b).forEach { put(it) } })
+                if (b.has("height")) a.put("height", b.optInt("height", 280).coerceIn(80, 1200))
+                b.optJSONObject("state")?.takeIf { it.toString().length <= 8000 }?.let { a.put("state", it) }
+            }
+            "collection" -> {
+                val name = Collections.slug(b.optString("name").ifBlank { b.optString("collection") }.ifBlank { title })
+                if (name.isBlank()) return null
+                a.put("name", name)
+                // The fields travel with the block so the collection can be made when the face is first opened.
+                (b.optJSONArray("fields") ?: b.optJSONArray("columns"))?.let { f ->
+                    runCatching { Collections.def(JSONObject().put("name", name).put("title", b.optString("collection_title").ifBlank { title }).put("fields", f)) }
+                        .getOrNull()?.let { d -> a.put("fields", JSONArray().apply { d.fields.forEach { put(it.json()) } }) }
+                }
+                b.optString("view").lowercase().takeIf { it in setOf("list", "table") }?.let { a.put("view", it) }
+                if (b.has("limit")) a.put("limit", b.optInt("limit", 8).coerceIn(1, 50))
+            }
             "screen" -> a.put("name", screenName(b.optString("name").ifBlank { b.optString("screen") }.ifBlank { title }) ?: return null)
             "scratch" -> a.put("text", b.optString("text").take(8000)).put("hint", b.optString("hint").take(80))
             "actions" -> a.put("items", JSONArray().apply {
@@ -192,7 +237,25 @@ object Face {
         if (type in setOf("numbers", "checklist", "actions") && (a.optJSONArray("items")?.length() ?: 0) == 0) {
             if (type == "checklist") a.put("items", JSONArray()) else return null
         }
-        return FaceBlock(type, title, a)
+        return FaceBlock(type, title, a, key)
+    }
+
+    /** What a custom block asked to read, kept to the things it's allowed to. */
+    private fun readsOf(b: JSONObject): List<String> {
+        val raw = b.optJSONArray("reads") ?: b.optJSONArray("data") ?: b.optJSONArray("uses") ?: return emptyList()
+        return (0 until raw.length()).mapNotNull { i ->
+            val r = raw.optString(i).trim().lowercase()
+            when {
+                r.startsWith("collection:") -> Collections.slug(r.removePrefix("collection:")).takeIf { it.isNotBlank() }?.let { "collection:$it" }
+                else -> (blockType(r) ?: r).takeIf { it in READABLE }
+            }
+        }.distinct()
+    }
+
+    /** A plain name for a block that has no title. */
+    fun blockName(type: String) = when (type) {
+        "checklist" -> "Checklist"; "numbers" -> "Figures"; "scratch" -> "Notes"; "actions" -> "Buttons"; "text" -> "Text"
+        "custom" -> "Custom block"; "collection" -> "Records"; else -> liveName(type)
     }
 
     private fun items(b: JSONObject): List<Pair<JSONObject?, String?>> {
@@ -212,6 +275,13 @@ object Face {
   {"type":"top3"} {"type":"habits"} {"type":"goals","area":"Career"} {"type":"people","filter":"due|all","names":["..."]}
   {"type":"roles","status":"interviewing"} {"type":"calendar","days":7,"query":"word in the event title"} {"type":"tasks"}
   {"type":"compass"} {"type":"ideas","query":"..."} {"type":"journal","days":7} {"type":"step"} {"type":"made","titles":["..."]}
+  {"type":"collection","title":"Debts","name":"debts","fields":[{"name":"Lender"},{"name":"Balance","type":"money"},{"name":"Due","type":"date"}],"view":"list","limit":8}
+    - records he adds and edits right on the face; the collection is made with the face. A numbers item can add them up:
+    {"label":"Total owed","from":"debts.balance","op":"sum|count|avg|min|max|latest","unit":"$"}
+  {"type":"custom","title":"...","html":"<a small self-contained page>","reads":["top3","habits","collection:debts"],"height":260}
+    - only when no other block fits (a calculator, timer, picker, small chart). No network. Inside it: await lifeos.read("habits") returns
+      {ok,data}; lifeos.state() / lifeos.save(obj) keep its own state in the face; await lifeos.act({type:"add_record",collection:"debts",values:{...}})
+      runs one of your green actions, only right after he taps (amber ones still wait for his OK). It may read only what "reads" lists.
 ]}"""
 
     // ---------- Changes made from the face itself ----------
@@ -239,6 +309,9 @@ object Face {
         b.optJSONArray("items")?.optJSONObject(ii)?.put("value", value.trim().take(40))
     }
 
+    /** What a custom block keeps inside the face (its lifeos.save). */
+    fun setState(spec: JSONObject, bi: Int, state: JSONObject): JSONObject = edit(spec, bi) { if (it.optString("type") == CUSTOM) it.put("state", state) }
+
     fun setPinned(spec: JSONObject, pinned: Boolean): JSONObject = JSONObject(spec.toString()).put("pinned", pinned)
 
     fun pinned(spec: JSONObject): Boolean = spec.optBoolean("pinned", false)
@@ -255,11 +328,13 @@ object Face {
                 "checklist" -> { b.args.optJSONArray("items")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let {
                     append("- [${if (it.optBoolean("done")) "x" else " "}] ${it.optString("text")}${it.optString("due").let { d -> if (d.isNotBlank()) " (by $d)" else "" }}\n") } }; append("\n") }
                 "numbers" -> { b.args.optJSONArray("items")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let {
-                    val v = it.optString("value").ifBlank { "unknown" }
-                    append("- ${it.optString("label")}: $v${it.optString("unit").let { u -> if (u.isNotBlank() && v != "unknown") " $u" else "" }}" +
+                    val v = if (it.optString("from").isNotBlank()) "from ${it.optString("op", "sum")} of ${it.optString("from")}" else it.optString("value").ifBlank { "unknown" }
+                    append("- ${it.optString("label")}: $v${it.optString("unit").let { u -> if (u.isNotBlank() && v != "unknown" && it.optString("from").isBlank()) " $u" else "" }}" +
                         it.optString("note").let { n -> if (n.isNotBlank()) " — $n" else "" } + "\n") } }; append("\n") }
                 "scratch" -> append(b.args.optString("text").ifBlank { "_Empty._" }).append("\n\n")
                 "actions" -> { b.args.optJSONArray("items")?.let { arr -> append((0 until arr.length()).joinToString(" · ") { arr.optJSONObject(it).optString("label") }) }; append("\n\n") }
+                "custom" -> append("_A custom block (an interactive page inside this face)._\n\n")
+                "collection" -> append("_Live: shows the records in Life OS/Collections/${b.args.optString("name")}._\n\n")
                 "screen" -> append("_Opens the ${screenTitle(b.args.optString("name"))} screen in Life OS._\n\n")
                 else -> append("_Live: shows ${liveName(b.type).lowercase()} from Life OS when opened._\n\n")
             }
@@ -269,7 +344,7 @@ object Face {
     fun liveName(type: String) = when (type) {
         "top3" -> "Today's top three"; "habits" -> "Habits"; "goals" -> "Goals"; "people" -> "People"; "roles" -> "Roles"
         "calendar" -> "Calendar"; "tasks" -> "Tasks"; "compass" -> "Career compass"; "ideas" -> "Ideas"
-        "journal" -> "Journal"; "step" -> "This week's step"; "made" -> "Made things"; else -> type.replaceFirstChar { it.uppercase() }
+        "journal" -> "Journal"; "step" -> "This week's step"; "made" -> "Made things"; "collection" -> "Records"; else -> type.replaceFirstChar { it.uppercase() }
     }
 
     // ---------- The front door, on the phone ----------
