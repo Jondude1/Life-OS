@@ -70,6 +70,20 @@ moment, with everything it knows already in the room — or did it make him go t
 screen and feed it?** The first is the product. The second is the old world with better
 paint.
 
+### The front door (Jon, same night)
+
+The app opens to one prompt: **"What do you need?"** Jon says it however he likes — voice,
+text, a tap, a share from another app — and Atlas builds the face for that need on the
+spot: vibe-codes the small app of the moment, wired to his real data and able to act
+through the same action layer Atlas itself uses. Nothing about how he interacts is fixed
+from one time to the next; the interaction fits the moment too.
+
+Faces are kept: the app holds a **library of the faces it has already made** (the Made
+library is its first form), and Jon can recall any of them by asking — "bring back the
+one from the interview prep" — refine it, pin it if it has become a daily thing, or let
+it go. A face he keeps is part of his record; a face he discards costs nothing. The
+library, not a home screen of icons, is how the app remembers what it has been for him.
+
 ## The pillars
 
 ### 1. The Count — a readiness ledger for a real life
