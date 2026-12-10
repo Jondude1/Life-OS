@@ -244,7 +244,7 @@ fun Typewriter(text: String, size: Int = 17, color: Color = Holo.text, animate: 
 
 // ── Tab bar ──────────────────────────────────────────────────────────────────
 
-enum class TabGlyph { CORE, COMPASS, CALENDAR, GEAR }
+enum class TabGlyph { CORE, LIFE, COMPASS, CALENDAR, GEAR }
 
 /** A floating glass tab bar with a pill that springs to the selected tab. */
 @Composable
@@ -295,6 +295,22 @@ fun Glyph(g: TabGlyph, tint: Color, size: Dp) {
                     Size(r * 1.1f, r * 1.1f), style = Stroke(r * 0.14f, cap = StrokeCap.Round))
             }
             drawCircle(tint, r * 0.24f, center)
+        }
+        TabGlyph.LIFE -> Canvas(Modifier.size(size)) {
+            // A life wheel: the areas of life as spokes, with a filled balance shape.
+            val r = this.size.minDimension / 2f
+            val c = center
+            drawCircle(tint, r * 0.88f, c, style = Stroke(r * 0.16f))
+            val vals = listOf(0.62f, 0.4f, 0.7f, 0.5f, 0.66f, 0.36f)
+            val shape = Path()
+            vals.forEachIndexed { i, v ->
+                val a = Math.toRadians(-90.0 + 60.0 * i)
+                val x = c.x + (r * v * kotlin.math.cos(a)).toFloat(); val y = c.y + (r * v * kotlin.math.sin(a)).toFloat()
+                if (i == 0) shape.moveTo(x, y) else shape.lineTo(x, y)
+            }
+            shape.close()
+            drawPath(shape, tint.copy(alpha = 0.45f))
+            drawPath(shape, tint, style = Stroke(r * 0.12f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
         TabGlyph.COMPASS -> Canvas(Modifier.size(size)) {
             val r = this.size.minDimension / 2f

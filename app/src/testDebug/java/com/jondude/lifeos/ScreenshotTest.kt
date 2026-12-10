@@ -34,6 +34,14 @@ import com.jondude.lifeos.ui.AtlasScreen
 import com.jondude.lifeos.ui.BootCheck
 import com.jondude.lifeos.ui.BootSequence
 import com.jondude.lifeos.ui.CareerScreen
+import com.jondude.lifeos.ui.LifeScreen
+import com.jondude.lifeos.core.Big3
+import com.jondude.lifeos.core.Goal
+import com.jondude.lifeos.core.Habit
+import com.jondude.lifeos.core.Journal
+import com.jondude.lifeos.core.LifeOps
+import com.jondude.lifeos.core.Milestone
+import com.jondude.lifeos.core.Review
 import com.jondude.lifeos.ui.HubScreen
 import com.jondude.lifeos.ui.HudBackground
 import com.jondude.lifeos.ui.LifeTheme
@@ -94,6 +102,39 @@ class ScreenshotTest {
         val b = Feed.start("REMINDER.SET", "9:30 look over the role"); Feed.finish(b, "ok")
         Feed.note("CALENDAR.ADD", "Recruiter call", "wait")
         seedMade()
+        seedLife()
+    }
+
+    private fun seedLife() {
+        val now = System.currentTimeMillis()
+        val today = Logic.dayId(now)
+        fun ago(d: Int) = Logic.dayId(now - d * 24 * 60 * 60_000L)
+        Store.big3.replaceAll(listOf(Big3(today, listOf("Send the portfolio pieces for feedback", "30 minute walk", "Book the car service"),
+            listOf(true, false, false))))
+        Store.habits.replaceAll(listOf(
+            Habit(name = "Walk 20 minutes", area = "Health", days = (0..5).map { ago(it) } + ago(8)),
+            Habit(name = "Read 10 pages", area = "Learning", days = listOf(ago(1), ago(2), ago(4), ago(5))),
+            Habit(name = "No phone after 10", area = "Health", days = listOf(ago(0), ago(3))),
+            Habit(name = "Apply or reach out", area = "Career", days = listOf(ago(1), ago(2), ago(3))),
+        ))
+        Store.goals.replaceAll(listOf(
+            Goal(title = "Land a role I actually want", area = "Career", horizon = "quarter", why = "Work that gives energy, not drains it",
+                milestones = listOf(Milestone("Write down what the right role looks like", true), Milestone("Refresh the portfolio", true),
+                    Milestone("Talk to three people in roles I'm curious about"), Milestone("Apply to five that fit"))),
+            Goal(title = "Run a 5k without stopping", area = "Health", horizon = "quarter",
+                milestones = listOf(Milestone("Walk daily for two weeks", true), Milestone("Run-walk three times a week"), Milestone("Run 5k"))),
+            Goal(title = "Finish the garage workbench", area = "Home", horizon = "month",
+                milestones = listOf(Milestone("Build the frame", true), Milestone("Mount the lights"), Milestone("Add the pegboard"))),
+        ))
+        Store.journal.replaceAll(listOf(
+            Journal(today, 4, "Good focus this morning. The feedback call is set for Friday.", listOf("Sent the portfolio pieces")),
+            Journal(ago(1), 3, "Long meetings, but got a walk in at lunch.", listOf("Walked 3 days in a row")),
+            Journal(ago(2), 2, "Slept badly. Kept it simple.", emptyList()),
+            Journal(ago(3), 4, "Built the bench frame with a friend.", listOf("Bench frame is up")),
+        ))
+        val lastWeek = Logic.weekId(now - 7 * 24 * 60 * 60_000L)
+        Store.reviews.replaceAll(listOf(Review(lastWeek, mapOf("Career" to 2, "Work" to 3, "Health" to 3, "Home" to 4, "Family" to 4,
+            "Money" to 3, "Learning" to 2, "Fun" to 3), focus = listOf("Portfolio", "Walk daily", "Finish the bench frame"))))
     }
 
     private val made = mutableMapOf<String, String>()
@@ -135,7 +176,8 @@ class ScreenshotTest {
     private fun WithTabs(selected: Int, content: @Composable () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { content() }
-            TabBar(listOf("Core" to TabGlyph.CORE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR, "Systems" to TabGlyph.GEAR),
+            TabBar(listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
+                "Systems" to TabGlyph.GEAR),
                 selected) {}
         }
     }
@@ -152,18 +194,37 @@ class ScreenshotTest {
         shot("1b-core-full") { WithTabs(0) { AtlasScreen(ctl, 0) } }
     }
 
+    @Test fun lifeToday() { LifeOps.openView.value = "today"; lifeShot("8-life-today") }
+    @Test fun lifeGoals() { LifeOps.openView.value = "goals"; lifeShot("8b-life-goals") }
+    @Test fun lifeHabits() { LifeOps.openView.value = "habits"; lifeShot("8c-life-habits") }
+    @Test fun lifeJournal() { LifeOps.openView.value = "journal"; lifeShot("8d-life-journal") }
+
+    @Test @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
+    fun lifeReview() {
+        val now = System.currentTimeMillis()
+        Store.reviews.upsert(Review(Logic.weekId(now), mapOf("Career" to 3, "Work" to 3, "Health" to 4, "Home" to 4, "Family" to 5,
+            "Money" to 3, "Learning" to 3, "Fun" to 2), "- Sent the portfolio pieces", "- Two hours of status meetings",
+            listOf("Two informational calls", "Run-walk three times", "Mount the bench lights")))
+        LifeOps.openView.value = "review"; lifeShot("8e-life-review")
+    }
+
+    private fun lifeShot(name: String) {
+        val ctl = AtlasControl(rule.activity)
+        shot(name) { WithTabs(1) { LifeScreen(ctl) {} } }
+    }
+
     @Test fun career() {
         val ctl = AtlasControl(rule.activity)
-        shot("2-career") { WithTabs(1) { CareerScreen(ctl) {} } }
+        shot("2-career") { WithTabs(2) { CareerScreen(ctl) {} } }
     }
 
     @Test fun hub() {
         val ctl = AtlasControl(rule.activity)
-        shot("3-hub") { WithTabs(2) { HubScreen(ctl, 0) {} } }
+        shot("3-hub") { WithTabs(3) { HubScreen(ctl, 0) {} } }
     }
 
     @Test fun systems() {
-        shot("4-systems") { WithTabs(3) { SetupScreen({}, {}) } }
+        shot("4-systems") { WithTabs(4) { SetupScreen({}, {}) } }
     }
 
     @Test fun madeSheet() { shot("5-made-sheet") { MadeScreen(made["sheet"]!!, {}, {}, gl = false) } }
@@ -171,7 +232,7 @@ class ScreenshotTest {
     @Test fun madeDoc() { shot("5c-made-doc") { MadeScreen(made["doc"]!!, {}, {}, gl = false) } }
     @Test fun madeChecklist() { shot("5d-made-checklist") { MadeScreen(made["list"]!!, {}, {}, gl = false) } }
     @Test fun madeModel() { shot("5e-made-model") { MadeScreen(made["model"]!!, {}, {}, gl = false) } }
-    @Test fun madeLibrary() { shot("5f-made-library") { WithTabs(2) { MadeLibrary() } } }
+    @Test fun madeLibrary() { shot("5f-made-library") { WithTabs(3) { MadeLibrary() } } }
 
     private fun seedConversation() {
         val now = System.currentTimeMillis()

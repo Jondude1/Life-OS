@@ -234,6 +234,9 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 }
             }
 
+            // ── Today: top three and habits
+            TodayCard()
+
             // ── At a glance
             Label("At a glance", modifier = Modifier.padding(start = 4.dp, top = 2.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

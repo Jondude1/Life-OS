@@ -87,6 +87,7 @@ Your replies may be read aloud, so no markdown tables or headings.
         roles.forEach { append("- ${it.title}${if (it.company.isNotBlank()) " at ${it.company}" else ""} [${it.status}] ${it.notes.take(160)}\n") }
         val step = Store.currentStep()
         append("\nThis week's step: ${step?.let { it.text + if (it.done) " (done)" else " (not done yet)" } ?: "none set yet"}\n")
+        append("\nLife:\n").append(Store.lifeContext())
         val openIdeas = Store.ideas.all.count { it.status == "open" }
         append("Ideas inbox: $openIdeas open\n")
 

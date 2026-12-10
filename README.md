@@ -51,6 +51,18 @@ Long builds go to Hermes on Nexus in the background.
 - Atlas keeps the last 16 messages word for word and folds older ones into short notes, kept on the phone and in the vault as `Atlas conversation notes.md`. Systems shows them and can clear them.
 - The magnifier on Core searches conversations, notes, ideas, what Atlas remembers and made, roles, steps, tasks and the calendar, with the vault one tap away.
 
+## Life
+
+The Life tab holds the pieces most "Life OS" setups share, and Atlas can read and change all of them by voice or text.
+
+- **Today**: your top three for the day, today's habits, a mood and a line for the journal. The same top three and habits sit on Core.
+- **Goals**: goals by area of life (Career, Work, Health, Home, Family, Money, Learning, Fun), each with a why and milestones; progress is milestones done. "Break it down" asks Atlas for the steps.
+- **Habits**: tick them daily, with the last seven days, the current streak and the best one.
+- **Journal**: mood, a few lines and wins for each day, with "Looking back" listing this month's wins.
+- **Review**: once a week, rate each area of life, note wins and drains (filled in from your journal and energy log), and pick three things to focus on. A balance wheel compares this week with the weeks before. Atlas reminds you on Sunday evening.
+
+Say things like "my top three today are…", "I went for a walk", "add a goal to run a 5k", "tick off refresh the portfolio" or "log today as a 4". Each change shows in Activity with Undo.
+
 ## Setup
 
 1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
@@ -76,6 +88,10 @@ Life OS/
   Notes/<title>.md         notes with summaries
   Journal/<date>.md        evening check-ins and Atlas's journal lines
   Atlas memory.md          things you asked Atlas to remember
+  Goals.md                 goals by area with milestones
+  Habits.md                habits with streaks
+  Days/<date>.md           top three, habits done, mood, journal and wins
+  Reviews/<week>.md        weekly reviews
 ```
 
 ## Build

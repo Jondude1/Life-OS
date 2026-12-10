@@ -71,6 +71,23 @@ object Store {
     lateinit var made: Col<com.jondude.lifeos.make.Made>
         private set
 
+    lateinit var goals: Col<Goal>
+        private set
+    lateinit var habits: Col<Habit>
+        private set
+    lateinit var journal: Col<Journal>
+        private set
+    lateinit var big3: Col<Big3>
+        private set
+    lateinit var reviews: Col<Review>
+        private set
+
+    fun today(): String = Logic.dayId(System.currentTimeMillis())
+    fun big3Today(): Big3 = big3.get(today()) ?: Big3(today())
+    fun journalToday(): Journal = journal.get(today()) ?: Journal(today())
+    fun lastReview(): Review? = reviews.all.maxByOrNull { it.created }
+    fun lifeContext(): String = LifeLogic.context(goals.all, habits.all, big3.get(today()), journal.get(today()), lastReview(), today())
+
     /** Atlas's written picture of what work gives Jon energy and what drains him. */
     val compass = MutableStateFlow("")
     private lateinit var compassFile: File
@@ -87,6 +104,11 @@ object Store {
         actions = Col<ActionRecord>(File(dir, "actions.json"), { it.json() }, { ActionRecord.from(it) }) { it.id }
         facts = Col<Idea>(File(dir, "facts.json"), { it.json() }, { Idea.from(it) }) { it.id }
         made = Col<com.jondude.lifeos.make.Made>(File(dir, "made.json"), { it.json() }, { com.jondude.lifeos.make.Made.from(it) }) { it.id }
+        goals = Col<Goal>(File(dir, "goals.json"), { it.json() }, { Goal.from(it) }) { it.id }
+        habits = Col<Habit>(File(dir, "habits.json"), { it.json() }, { Habit.from(it) }) { it.id }
+        journal = Col<Journal>(File(dir, "journal.json"), { it.json() }, { Journal.from(it) }) { it.day }
+        big3 = Col<Big3>(File(dir, "big3.json"), { it.json() }, { Big3.from(it) }) { it.day }
+        reviews = Col<Review>(File(dir, "reviews.json"), { it.json() }, { Review.from(it) }) { it.week }
         com.jondude.lifeos.make.Workshop.init(ctx)
         com.jondude.lifeos.brain.Memory.init(ctx)
         compassFile = File(dir, "compass.md")

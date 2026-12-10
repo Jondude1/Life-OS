@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.jondude.lifeos.LifeOsApp
 import com.jondude.lifeos.MainActivity
 import com.jondude.lifeos.R
+import com.jondude.lifeos.core.LifeLogic
 import com.jondude.lifeos.core.Logic
 import com.jondude.lifeos.core.Prefs
 import com.jondude.lifeos.core.Store
@@ -56,6 +57,14 @@ object Proactive {
             step.done -> "This week's career step is done. Nice."
             else -> "This week's career step: ${step.text}"
         }
+        val big3 = Store.big3Today()
+        parts += if (big3.items.isEmpty()) "Want to pick today's top three?"
+        else "Today's top three: ${big3.items.joinToString(", ")}."
+        val habits = Store.habits.all.filter { !it.archived }
+        habits.maxByOrNull { LifeLogic.streak(it) }?.let { h ->
+            val s = LifeLogic.streak(h)
+            if (s >= 3) parts += "You're on a $s-day streak with ${h.name.lowercase()}."
+        }
         Logic.pickResurface(Store.ideas.all, now)?.let { parts += "An idea from your inbox: ${it.text.take(120)}" }
         return parts.joinToString(" ")
     }
@@ -91,6 +100,15 @@ class ProactiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             Prefs.markDay("checkin", today)
             Proactive.notify(ctx, 2, "Atlas check-in",
                 "How did today go? Tell me one thing that gave you energy and one that drained you.", "checkin")
+        }
+        // Sunday evening: the weekly review, once a week.
+        val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        val week = Logic.weekId(System.currentTimeMillis())
+        if (dow == Calendar.SUNDAY && hour >= 17 && hour < 22 && Prefs.lastDay("review") != week &&
+            Store.reviews.get(week) == null) {
+            Prefs.markDay("review", week)
+            Proactive.notify(ctx, 3, "Weekly review",
+                "Ten minutes to look back on the week: rate each part of life, note the wins, and pick three things to focus on next week.", "review")
         }
         com.jondude.lifeos.reach.Widget.refresh(ctx)
         return Result.success()

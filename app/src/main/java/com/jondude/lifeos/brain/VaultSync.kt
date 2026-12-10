@@ -75,10 +75,34 @@ object VaultSync {
         }
     }
 
+    fun goals() = later("goals") { Nexus.putFile("$ROOT/Goals.md", com.jondude.lifeos.core.LifeLogic.goalsMarkdown(Store.goals.all)) }
+
+    fun habits() = later("habits") { Nexus.putFile("$ROOT/Habits.md", com.jondude.lifeos.core.LifeLogic.habitsMarkdown(Store.habits.all)) }
+
+    /** One page per day: the journal entry, mood, wins, the top three and the habits done. */
+    fun day(dayId: String) = later("day:$dayId") {
+        val j = Store.journal.get(dayId) ?: com.jondude.lifeos.core.Journal(dayId)
+        val b = Store.big3.get(dayId)
+        val text = buildString {
+            append(com.jondude.lifeos.core.LifeLogic.journalMarkdown(j))
+            if (b != null && b.items.isNotEmpty()) {
+                append("\n## Top three\n\n"); b.items.forEachIndexed { i, t -> append("- [${if (b.isDone(i)) "x" else " "}] $t\n") }
+            }
+            val done = Store.habits.all.filter { dayId in it.days }
+            if (done.isNotEmpty()) append("\n## Habits done\n\n" + done.joinToString("\n") { "- ${it.name}" } + "\n")
+        }
+        Nexus.putFile("$ROOT/Days/$dayId.md", text)
+    }
+
+    fun review(r: com.jondude.lifeos.core.Review) = later("review:${r.week}") {
+        Nexus.putFile("$ROOT/Reviews/${r.week}.md", com.jondude.lifeos.core.LifeLogic.reviewMarkdown(r))
+    }
+
     /** Push everything once, e.g. right after Nexus is set up. */
     fun all() {
         compass(); roles(); steps(); ideas(); memory(); conversationNotes()
         Store.notes.all.forEach { note(it) }
         Store.made.all.forEach { made(it) }
+        goals(); habits(); Store.reviews.all.forEach { review(it) }
     }
 }

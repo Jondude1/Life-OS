@@ -10,6 +10,11 @@ import com.jondude.lifeos.core.Energy
 import com.jondude.lifeos.core.Feed
 import com.jondude.lifeos.core.Idea
 import com.jondude.lifeos.core.Logic
+import com.jondude.lifeos.core.Big3
+import com.jondude.lifeos.core.Goal
+import com.jondude.lifeos.core.Milestone
+import com.jondude.lifeos.core.LifeLogic
+import com.jondude.lifeos.core.LifeOps
 import com.jondude.lifeos.core.Note
 import com.jondude.lifeos.core.Proposed
 import com.jondude.lifeos.core.Role
@@ -63,7 +68,7 @@ object Actions {
 
     private fun detail(p: Proposed): String {
         val a = p.args
-        return listOf("text", "title", "fact", "target", "destination", "command", "topic", "task", "to", "action", "query", "question")
+        return listOf("text", "title", "name", "item", "goal", "fact", "target", "destination", "command", "topic", "task", "to", "action", "query", "question")
             .firstNotNullOfOrNull { k -> a.optString(k).takeIf { it.isNotBlank() } }
             ?: when (p.type) {
                 "set_timer" -> "${a.optInt("minutes")} min"
@@ -111,11 +116,52 @@ object Actions {
                 if (m == null) Outcome(ok = false, note = "nothing made by that name")
                 else { if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff), m.title, "Tap to open it.", "made:${m.id}"); Outcome(note = m.title) }
             }
+            "set_top3" -> {
+                val items = a.optJSONArray("items")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
+                    ?: listOf(a.optString("text")).filter { it.isNotBlank() }
+                val before = Store.big3Today()
+                LifeOps.setTop3(items)
+                Outcome("top3:" + before.json().toString())
+            }
+            "done_top3" -> Outcome(ok = LifeOps.checkTop3(a.optString("item").ifBlank { a.optString("text") }), note = "not in today's three")
+                .let { if (it.ok) it.copy(note = "") else it }
+            "add_goal" -> {
+                val ms = a.optJSONArray("milestones")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList()
+                LifeOps.addGoal(a.optString("title"), a.optString("area"), a.optString("horizon"), a.optString("why"), ms).let { Outcome("goal:${it.id}") }
+            }
+            "goal_progress" -> goalProgress(a)
+            "add_habit" -> LifeOps.addHabit(a.optString("name"), a.optString("area")).let { Outcome("habit:${it.id}") }
+            "check_habit" -> {
+                val before = LifeLogic.match(Store.habits.all.filter { !it.archived }, a.optString("name")) { it.name }
+                val already = before != null && Store.today() in before.days
+                val h = LifeOps.checkHabit(a.optString("name"))
+                if (h == null) Outcome(ok = false, note = "no habit by that name") else Outcome(if (already) "" else "habitday:${h.id}:${Store.today()}")
+            }
+            "journal" -> { LifeOps.journalLine(a.optString("text"), a.optInt("mood")); Outcome() }
+            "add_win" -> { LifeOps.addWin(a.optString("text")); Outcome() }
+            "open_life" -> { LifeOps.openView.value = a.optString("view", "today").lowercase(); Outcome() }
             "home" -> Home.command(a.optString("command")).let { r ->
                 Outcome(ok = !r.startsWith("Couldn't") && !r.contains("isn't connected") && !r.contains("couldn't do"), note = r.take(48))
             }
             else -> Outcome(ok = false)
         }
+    }
+
+    private fun goalProgress(a: JSONObject): Outcome {
+        val g = LifeLogic.match(Store.goals.all, a.optString("goal").ifBlank { a.optString("title") }) { it.title }
+            ?: return Outcome(ok = false, note = "no goal by that name")
+        val before = "goalstate:" + g.json().toString()
+        when {
+            a.optString("add").isNotBlank() -> LifeOps.saveGoal(g.copy(milestones = g.milestones + Milestone(a.optString("add").trim())))
+            a.optString("status").isNotBlank() -> LifeOps.saveGoal(g.copy(status = a.optString("status").lowercase()))
+            a.optString("milestone").isNotBlank() -> {
+                val m = LifeLogic.match(g.milestones, a.optString("milestone")) { it.text } ?: return Outcome(ok = false, note = "no milestone like that")
+                val i = g.milestones.indexOf(m)
+                if (m.done != a.optBoolean("done", true)) LifeOps.toggleMilestone(g, i)
+            }
+            else -> return Outcome(ok = false, note = "nothing to change")
+        }
+        return Outcome(before)
     }
 
     /** Makes (or replaces) a thing in the workshop and brings it up. With only a request, Hermes builds it in the background. */
@@ -191,6 +237,11 @@ object Actions {
             "remind" -> Reminders.cancel(ctx, id)
             "torch" -> Phone.torch(ctx, false)
             "made" -> Workshop.undo(id)
+            "top3" -> { Store.big3.upsert(Big3.from(JSONObject(id))); VaultSync.day(Store.today()) }
+            "goal" -> { Store.goals.remove(id); VaultSync.goals() }
+            "goalstate" -> { Store.goals.upsert(Goal.from(JSONObject(id))); VaultSync.goals() }
+            "habit" -> { Store.habits.remove(id); VaultSync.habits() }
+            "habitday" -> id.split(":").let { (hid, day) -> Store.habits.get(hid)?.let { h -> if (day in h.days) LifeOps.toggleHabit(h, day) } }
             "event" -> id.toLongOrNull()?.let { CalendarRepo.deleteEvent(ctx, it) }
             "gtask", "task" -> Tasks.delete(ctx, rec.undoRef)
         }

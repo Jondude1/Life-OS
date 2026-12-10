@@ -14,12 +14,13 @@ import org.json.JSONObject
 object Tools {
     val SENSE = setOf(
         "agenda", "tasks", "weather", "vault_search", "ask_vault", "ask_hub", "catch_me_up",
-        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made",
+        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made", "life",
     )
     val GREEN = setOf(
         "add_idea", "add_note", "log_energy", "add_role", "set_step", "remember", "vault_note",
         "open", "navigate", "set_timer", "set_alarm", "media", "flashlight", "remind", "research", "home",
         "make", "show_made",
+        "set_top3", "done_top3", "add_goal", "goal_progress", "add_habit", "check_habit", "journal", "add_win", "open_life",
     )
     val AMBER = setOf("add_event", "add_task", "complete_task", "text", "call", "email", "hermes_job")
 
@@ -77,6 +78,16 @@ object Tools {
         "call" -> "COMMS.CALL"
         "email" -> "COMMS.MAIL"
         "hermes_job" -> "HERMES.JOB"
+        "life" -> "LIFE.READ"
+        "set_top3" -> "TODAY.TOP3"
+        "done_top3" -> "TODAY.CHECK"
+        "add_goal" -> "GOALS.WRITE"
+        "goal_progress" -> "GOALS.PROGRESS"
+        "add_habit" -> "HABITS.WRITE"
+        "check_habit" -> "HABITS.CHECK"
+        "journal" -> "JOURNAL.WRITE"
+        "add_win" -> "JOURNAL.WIN"
+        "open_life" -> "LIFE.OPEN"
         else -> "DENIED." + type.uppercase().take(12)
     }
 
@@ -109,6 +120,15 @@ object Tools {
         "make" -> (if (a.optString("replaces").isNotBlank()) "Updated" else if (a.optString("request").isNotBlank()) "Building" else "Made") +
             " ${com.jondude.lifeos.make.Kind.noun(com.jondude.lifeos.make.Specs.kindOf(a.optString("kind"), a))}: ${a.optString("title").ifBlank { a.optString("replaces") }}"
         "show_made" -> "Brought up: ${a.optString("title")}"
+        "set_top3" -> "Today's top three: " + (a.optJSONArray("items")?.let { arr -> (0 until arr.length()).joinToString("; ") { arr.optString(it) } } ?: "")
+        "done_top3" -> "Ticked off: ${a.optString("item")}"
+        "add_goal" -> "New goal: ${a.optString("title")}"
+        "goal_progress" -> "Goal progress: ${a.optString("goal")}" + a.optString("milestone").let { if (it.isBlank()) "" else ", $it" }
+        "add_habit" -> "New habit: ${a.optString("name")}"
+        "check_habit" -> "Habit done today: ${a.optString("name")}"
+        "journal" -> "Journal" + (if (a.optInt("mood") > 0) " (mood ${a.optInt("mood")}/5)" else "") + ": ${a.optString("text").take(80)}"
+        "add_win" -> "Win logged: ${a.optString("text")}"
+        "open_life" -> "Opened ${a.optString("view", "Life")}"
         else -> "Asked to ${type.replace('_', ' ')}, which Atlas won't do"
     }
 
@@ -130,6 +150,7 @@ systems {} - live status of Nexus, the vault, Home Assistant and the brain
 home_state {} - the house right now (who's home, what's on, open or unlocked)
 phone_status {} - battery, network, next alarm
 memory {} - the facts you've been asked to remember
+life {} - his goals with every milestone, habits with streaks, the last week of journal and moods, and his last weekly review
 
 DO THINGS (these happen at once and can be undone or closed):
 add_idea {text}; add_note {title, text}; log_energy {kind: "energy" or "drain", text}; add_role {title, company, notes}; set_step {text}
@@ -143,6 +164,16 @@ flashlight {on: true or false}
 remind {text, at: "YYYY-MM-DDTHH:MM"} - a notification from you at that time
 research {topic} - Hermes researches it in the background; you'll report back when it lands
 home {command} - Home Assistant in plain words ("turn off the office lights"). Locks, doors and alarms wait for his tap.
+
+LIFE (his goals, habits, journal and today's top three; you see a summary of them below every turn):
+set_top3 {items: ["...", "...", "..."]} - today's three most important things; offer to set them when he plans his day, and keep them small and concrete
+done_top3 {item} - tick one off when he says it's done
+add_goal {title, area, horizon: "year"|"quarter"|"month", why, milestones: ["...", ...]} - areas: Career, Work, Health, Home, Family, Money, Learning, Fun. Break every goal into 3-6 concrete milestones
+goal_progress {goal, milestone, done: true} - tick a milestone; or {goal, status: "done"|"paused"|"active"}; or {goal, add: "new milestone"}
+add_habit {name, area}; check_habit {name} - tick a habit for today when he says he did it ("went for a run" ticks a running habit)
+journal {mood: 1-5, text} - today's journal line; log his mood when he tells you how the day felt
+add_win {text} - a win for today, big or small; log wins without asking when he mentions one
+open_life {view: "today"|"goals"|"habits"|"journal"|"review"} - bring up that part of the Life tab, e.g. to start the weekly review
 
 WAIT FOR JON'S TAP (put them up and say they're ready for his OK):
 add_event {title, start: "YYYY-MM-DDTHH:MM", minutes}; add_task {title, due: "YYYY-MM-DD" or ""}; complete_task {title}

@@ -66,6 +66,8 @@ import com.jondude.lifeos.ui.AtlasControl
 import com.jondude.lifeos.ui.AtlasScreen
 import com.jondude.lifeos.ui.Body
 import com.jondude.lifeos.ui.CareerScreen
+import com.jondude.lifeos.ui.LifeScreen
+import com.jondude.lifeos.core.LifeOps
 import com.jondude.lifeos.ui.Holo
 import com.jondude.lifeos.ui.HoloButton
 import com.jondude.lifeos.ui.HubScreen
@@ -164,6 +166,9 @@ class MainActivity : ComponentActivity() {
                 tab.intValue = 0; ctl.chatOpen = true
                 window.decorView.post { ctl.send(q) }
             }
+            i?.getStringExtra("open") == "review" -> LifeOps.openView.value = "review"
+            i?.getStringExtra("open")?.startsWith("life") == true ->
+                LifeOps.openView.value = i.getStringExtra("open")!!.substringAfter(":", "today").ifBlank { "today" }
             i?.getStringExtra("open")?.startsWith("made:") == true -> Workshop.showing.value = i.getStringExtra("open")!!.removePrefix("made:")
         }
     }
@@ -193,6 +198,8 @@ class MainActivity : ComponentActivity() {
         val showing by Workshop.showing.collectAsState()
         var lastShown by remember { mutableStateOf<String?>(null) }
         if (showing != null) lastShown = showing
+        val lifeRequest by LifeOps.openView.collectAsState()
+        androidx.compose.runtime.LaunchedEffect(lifeRequest) { if (lifeRequest != null) tab.intValue = 1 }
         Box(Modifier.fillMaxSize()) {
             HudBackground()
             AnimatedContent(booted, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(350)) }, label = "boot") { ready ->
@@ -237,14 +244,15 @@ class MainActivity : ComponentActivity() {
                             }, label = "tabs") { t ->
                                 when (t) {
                                     0 -> AtlasScreen(ctl, tick.intValue)
-                                    1 -> CareerScreen(ctl) { tab.intValue = 0 }
-                                    2 -> HubScreen(ctl, tick.intValue) { askPermissions() }
+                                    1 -> LifeScreen(ctl) { tab.intValue = 0 }
+                                    2 -> CareerScreen(ctl) { tab.intValue = 0 }
+                                    3 -> HubScreen(ctl, tick.intValue) { askPermissions() }
                                     else -> SetupScreen({ connectGoogle() }, { askPermissions() })
                                 }
                             }
                         }
                         if (!imeOpen) {
-                            TabBar(listOf("Core" to TabGlyph.CORE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
+                            TabBar(listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
                                 "Systems" to TabGlyph.GEAR), tab.intValue) { tab.intValue = it }
                         }
                     }
