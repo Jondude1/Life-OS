@@ -133,10 +133,6 @@ fun MadeHeader(m: Made, onClose: () -> Unit, overlay: Boolean, onAskToggle: () -
                     fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (m.kind == Kind.FACE) {
-            val pinned = com.jondude.lifeos.make.Face.pinned(m.specJson)
-            GlassText(if (pinned) "●" else "○", active = pinned, color = Holo.cyan) { com.jondude.lifeos.make.FaceOps.pin(m, !pinned) }
-        }
         GlassText("✦", color = Holo.cyan) { onAskToggle() }
         GlassIcon(Icons.Filled.Share, "Share") { try { Workshop.share(ctx, m) } catch (_: Exception) {} }
         if (confirmDelete) {

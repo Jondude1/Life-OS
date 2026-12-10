@@ -38,7 +38,7 @@ object Guide {
                 "live pieces of your real day, things to tick, notes, and buttons that act. Try one now.",
             "face:Plan my day", "Build a face"),
         GuideStep("pin", "Keep the faces you use",
-            "Every face is kept in your library. Open one and tap the pin to keep it on Core. Or let it go: a face you don't keep costs nothing.",
+            "Every face is kept in your library. Open one and tap \"Pin to Core\" to keep it on the front page. Or let it go: a face you don't keep costs nothing.",
             "face:Plan my day", "Open a face"),
         GuideStep("recall", "Bring one back by asking",
             "Say \"bring back the trip board\" or \"open the interview one\" and it comes straight back, with everything you put in it.",

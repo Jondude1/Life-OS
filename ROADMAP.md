@@ -13,7 +13,7 @@ milestones, habits with streaks, journal, weekly review), people tracking, the w
 (sheets, charts, docs, pages, 3D models), morning brief and evening check-in, a Nexus vault
 service (port 8766, live and verified 2026-12-09), and a self-updater fed by CI releases.
 
-The front door and the first morphing faces landed on 2026-12-10 (Phase 1b below): Core
+The front door and the first self-building faces landed on 2026-12-10 (Phase 2 below, the current focus): Core
 opens to "What do you need?", Atlas builds a face for a need with parts, faces are kept,
 pinned and recalled, an opt-in guided tour walks through the app, and the layout shapes
 itself to a phone or a tablet on its own.
@@ -28,7 +28,7 @@ a model that exists there).
 app opens to. **Verified by:** release published from green CI; Jon's confirmation on the
 device, plus the vault mirror showing the seeded files under `Life OS/`.
 
-## Phase 1b — The front door and the morphing face (first release 2026-12-10)
+## Phase 2 — The front door and the self-building face (the focus now; first release 2026-12-10)
 Pillars: all (VISION "The form: the face morphs, the brain doesn't" and "The front door").
 Core opens to one prompt, "What do you need?", typed or spoken. A quick question gets an
 answer; one thing to do gets done; a need with parts gets a **face**: a small screen built
@@ -51,11 +51,30 @@ he keeps using, and brings it back by asking. **Verified by:** release published
 CI (unit tests for face reading, editing, recall, starter faces and the tour; rendered
 phone and tablet screenshots on the `screenshots` branch); then Jon's use on his phone and
 tablet, which no build can check.
-**Next in this phase:** faces that refine themselves from use (blocks Jon never touches
-fade, ones he uses move up), a face for each pillar's page as those pages land (The Count
-first), and a face sharing a block with another face.
+Jon, 2026-12-10: "This is the next phase, the others are irrelevant after that phase, as
+the app builds itself after this phase." So this is the last phase built by hand. Once it is
+done, what follows is built by the app itself, as faces, when Jon asks for it.
+**Still to do in this phase, in order:**
+1. *Faces that refine themselves from use*: blocks he never touches fade or drop, the ones
+   he uses move up, and Atlas offers (never forces) a change when a face drifts from use.
+2. *A custom block*: for anything the fixed blocks can't show, Atlas writes a sandboxed
+   page block inside the face, reading his data through a read-only bridge and acting only
+   through the same action zones. This is what lets the app build what it doesn't have yet.
+3. *New data the faces can hold*: a face that needs a record the app doesn't keep yet (a
+   debt, a payout, a care item) gets a typed collection made for it, mirrored to the vault,
+   so the figures trace to records (law 2) instead of living in one face.
+4. *Faces Atlas proposes*: when a need keeps coming back, Atlas offers a face for it and
+   Jon says yes or no; nothing is built unasked.
 
-## Phase 2 — The Count, made real
+## After Phase 2: what the app builds for itself
+
+These were planned as hand-built phases. Per Jon (2026-12-10) they are no longer phases:
+once the front door and self-building faces are done, each one is a need Jon brings to the
+front door, and the app builds it as a face (with the custom block and new collections
+from Phase 2 where it needs them). The descriptions stay as the bar each face is held to:
+its "done when" and "verified by" lines still apply.
+
+### The Count, made real
 Pillar: The Count. A first-class readiness ledger: income streams (job, channel, shop,
 SaaS) with what each actually paid and when; debts with balances and payoff dates; runway
 in months at household burn; the dated independence plan with steps ticked by evidence.
@@ -65,7 +84,7 @@ in the vault.
 anyone. **Verified by:** the page's numbers traced to source records (pay, payouts, bills)
 with no hand-entered figure unmarked as such.
 
-## Phase 3 — The Coach who notices
+### The Coach who notices
 Pillar: The Coach. Pattern synthesis over journal + energy log + calendar: weekly, Atlas
 states one observation with its evidence ("teaching days rate higher; intake days drain")
 and proposes one compass edit for Jon's approval. Role-fit scoring for new postings against
@@ -74,7 +93,7 @@ wins, structured situation/action/result) that interview prep draws on.
 **Done when:** the first observation lands that Jon confirms as true and hadn't said out
 loud. **Verified by:** Jon's confirmation; observations log kept in the vault.
 
-## Phase 4 — The Quiet Day, end to end
+### The Quiet Day, end to end
 Pillar: The Quiet Day. The morning brief assembled from the hub's open loops, the house
 state, and both calendars; capture from car, desk, bedside, widget and share-sheet all
 landing in one inbox with one daily triage; the evening check-in pre-filled with what the
@@ -84,7 +103,7 @@ parts.
 **Verified by:** the week's journal and day pages in the vault, written mostly by the
 system, confirmed by Jon.
 
-## Phase 5 — The Household layer
+### The Household layer
 Pillar: The Household. Jenna's own view of the shared life (calendar, house, budget,
 Fiona) with her privacy intact; care tracking to done-with-evidence (Fiona's Bravecto,
 car maintenance, bills); house health (network watch, camera and service status) surfaced
@@ -92,14 +111,14 @@ in the brief only when it needs hands.
 **Done when:** nothing the household depends on lives only in Jon's head or his inbox.
 **Verified by:** a month of care items closed with evidence; Jenna using her view.
 
-## Phase 6 — The Workshop board
+### The Workshop board
 Pillar: The Workshop. The portfolio as a board: three bases + one slot, each with state,
 next step, and ship definition; research and drafts prepared between Jon's sessions;
 verification reports attached to each claimed ship. Killed ideas stay visibly killed.
 **Done when:** Jon can see the whole portfolio's truth on one page and the next step is
 always the top item. **Verified by:** the board matching the underlying project records.
 
-## Phase 7 — Memory that outlives its brains
+### Memory that outlives its brains
 Pillar: Memory + founding law 1. Scheduled integrity checks and restore drills (rebuild
 the app's world from the vault on a clean device, timed and logged); the brain-swap drill
 (a full day on the local model, gaps written up as defects); an annual export of the

@@ -77,7 +77,13 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (twoCol) 24.dp else 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (spec.need.isNotBlank()) Body("“${spec.need}”", Holo.text2, 15)
+        // What it was made for, and whether it's kept on Core.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Body(if (spec.need.isNotBlank()) "“${spec.need}”" else "", Holo.text2, 15, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            Pill(if (spec.pinned) "Pinned to Core" else "Pin to Core", if (spec.pinned) Holo.cyan else Holo.text2,
+                Modifier.pressable { FaceOps.pin(m, !spec.pinned) }, dot = spec.pinned)
+        }
         if (twoCol && spec.blocks.size > 1) {
             val (a, b) = split(spec.blocks)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

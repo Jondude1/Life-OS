@@ -26,6 +26,25 @@ jobs:
         id: lint
         continue-on-error: true
         run: gradle lintDebug --no-daemon
+      - name: Summarize lint next to the pictures
+        if: always()
+        run: |
+          mkdir -p app/build/screens
+          python3 - <<'PY' > app/build/screens/lint-summary.txt
+          import xml.etree.ElementTree as ET, collections, os
+          p = "app/build/reports/lint-results-debug.xml"
+          if not os.path.exists(p):
+              print("no lint report"); raise SystemExit
+          issues = ET.parse(p).getroot().findall("issue")
+          c = collections.Counter((i.get("severity"), i.get("id")) for i in issues)
+          print(f"{len(issues)} issues")
+          for (sev, iid), n in c.most_common(): print(n, sev, iid)
+          print("---")
+          for i in issues:
+              loc = i.find("location")
+              f = (loc.get("file") if loc is not None else "").split("/app/")[-1]
+              print(i.get("severity"), i.get("id"), f, loc.get("line") if loc is not None else "", "|", i.get("message")[:140])
+          PY
       - name: Keep the lint report
         if: always()
         uses: actions/upload-artifact@v4
