@@ -46,6 +46,30 @@ underneath — or does it make him serve the software?** Only the first ships.
    "someday" homework. Quiet means parked, not forgotten — the record keeps what his
    attention can't.
 
+## The form: the face morphs, the brain doesn't
+
+*(Jon, 2026-12-09, sharpening this vision the night it was written.)*
+
+This is an **agentic, AI-first application** — not a suite of fixed screens with a
+chatbot bolted on. The constant is the brain: one Atlas, with the whole context of Jon's
+life — the count, the compass, the people, the record — and the ability to *act*, carrying
+a task across days to done, not just answering once. The variable is the face: the
+interface composes itself around the job of the moment. A trip becomes a trip board. A
+job application becomes an application workspace. A question about money becomes the
+Count, live. Session prep becomes a session board. When the job ends, the face can be
+discarded; anything worth keeping settles into the record in the vault.
+
+The fixed tabs the app ships with today (Atlas, Career, Hub, Life) are scaffolding —
+useful certainties while the morphing face matures, not the destination. The Workshop's
+make-system (Atlas builds a sheet, doc, page or model and it opens over the app) is the
+seed of the real interface: generalize it until *every* need can become a made thing —
+alive, bound to Jon's real data, actionable by Atlas, and kept or discarded by Jon.
+
+Judge every interface decision by this: **did the app become what Jon needed in that
+moment, with everything it knows already in the room — or did it make him go to the right
+screen and feed it?** The first is the product. The second is the old world with better
+paint.
+
 ## The pillars
 
 ### 1. The Count — a readiness ledger for a real life
