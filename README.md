@@ -36,6 +36,21 @@ Hub → Made and in the vault under `Life OS/Made/`.
 Ask for a change from the ✦ button on anything open, or in the chat, and Atlas edits it in place (one step of undo).
 Long builds go to Hermes on Nexus in the background.
 
+## Reach Atlas from anywhere
+
+- **Widget:** your next event, this week's career step, and Talk, Idea and Find buttons.
+- **Share to Life OS** from any app: ask Atlas about it, save it as an idea or a note, or have Atlas make something from it.
+- **App shortcuts:** long-press the icon for Talk, Idea, Find and Check-in.
+- **Quick Settings tile:** Ask Atlas, which opens listening.
+- **Reply from notifications:** the morning brief, the check-in and Atlas's answers all carry a Reply box.
+
+## Conversation, memory and search
+
+- The conversation opens full height on Core, with formatting, copy on long-press, what Atlas made in each reply, and Try again when Nexus was out of reach (it also retries on its own when you come back within half an hour).
+- Replies stream in as they're written when the brain is Ollama or Claude, and the header shows what Atlas is doing (checking the calendar, making a sheet).
+- Atlas keeps the last 16 messages word for word and folds older ones into short notes, kept on the phone and in the vault as `Atlas conversation notes.md`. Systems shows them and can clear them.
+- The magnifier on Core searches conversations, notes, ideas, what Atlas remembers and made, roles, steps, tasks and the calendar, with the vault one tap away.
+
 ## Setup
 
 1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
