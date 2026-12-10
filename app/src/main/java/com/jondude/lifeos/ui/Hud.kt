@@ -282,6 +282,40 @@ fun TabBar(items: List<Pair<String, TabGlyph>>, selected: Int, modifier: Modifie
     }
 }
 
+/** The tablet's version of the tab bar: a floating rail down the left edge. */
+@Composable
+fun TabRail(items: List<Pair<String, TabGlyph>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val h = rememberHaptics()
+    Column(
+        modifier
+            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
+            .width(84.dp)
+            .fillMaxHeight()
+            .background(Holo.bar, RoundedCornerShape(30.dp))
+            .border(1.dp, Holo.stroke, RoundedCornerShape(30.dp))
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        items.forEachIndexed { i, (name, glyph) ->
+            val on = i == selected
+            val tint by androidx.compose.animation.animateColorAsState(if (on) Holo.cyan else Holo.text2, label = "rail")
+            Column(
+                Modifier.fillMaxWidth().height(66.dp)
+                    .background(if (on) Holo.cyan.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(24.dp))
+                    .clickable(remember { MutableInteractionSource() }, null) { if (!on) { h.tick(); onSelect(i) } },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Glyph(glyph, tint, 24.dp)
+                Spacer(Modifier.height(3.dp))
+                Text(name, color = tint, fontFamily = Holo.sans, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 fun Glyph(g: TabGlyph, tint: Color, size: Dp) {
     when (g) {

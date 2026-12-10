@@ -28,6 +28,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -200,6 +202,8 @@ class MainActivity : ComponentActivity() {
         if (showing != null) lastShown = showing
         val lifeRequest by LifeOps.openView.collectAsState()
         androidx.compose.runtime.LaunchedEffect(lifeRequest) { if (lifeRequest != null) tab.intValue = 1 }
+        val tabRequest by com.jondude.lifeos.ui.Nav.tab.collectAsState()
+        androidx.compose.runtime.LaunchedEffect(tabRequest) { tabRequest?.let { tab.intValue = it; com.jondude.lifeos.ui.Nav.tab.value = null } }
         Box(Modifier.fillMaxSize()) {
             HudBackground()
             AnimatedContent(booted, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(350)) }, label = "boot") { ready ->
@@ -237,8 +241,46 @@ class MainActivity : ComponentActivity() {
                         }
                         if (progress >= 0f) LinearProgressIndicator(progress = { progress },
                             modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(), color = Holo.green, trackColor = Holo.fill)
-                        Box(Modifier.weight(1f)) {
-                            AnimatedContent(tab.intValue, transitionSpec = {
+                        val formNow = com.jondude.lifeos.ui.form()
+                        val wideNow = com.jondude.lifeos.ui.wide()
+                        com.jondude.lifeos.ui.FormFactor.current = formNow
+                        com.jondude.lifeos.ui.FormFactor.currentWide = wideNow
+                        val tabs = listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
+                            "Systems" to TabGlyph.GEAR)
+                        if (formNow == com.jondude.lifeos.ui.Form.TABLET) {
+                            // Tablet: tabs in a rail down the side, and each screen kept to a readable width.
+                            Row(Modifier.weight(1f)) {
+                                com.jondude.lifeos.ui.TabRail(tabs, tab.intValue) { tab.intValue = it }
+                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                                    Box(Modifier.fillMaxHeight().widthIn(max = if (tab.intValue == 0) 1180.dp else 860.dp)) {
+                                        TabContent()
+                                    }
+                                }
+                            }
+                        } else {
+                            Box(Modifier.weight(1f)) { TabContent() }
+                            if (!imeOpen) TabBar(tabs, tab.intValue) { tab.intValue = it }
+                        }
+                    }
+                }
+            }
+            // Anything Atlas made slides up over the app, wherever Jon is.
+            AnimatedVisibility(showing != null && booted, enter = fadeIn(tween(200)) + slideInVertically(tween(320)) { it / 6 },
+                exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 6 }) {
+                lastShown?.let { id ->
+                    Box(Modifier.fillMaxSize().background(Holo.ground)) {
+                        MadeScreen(id, onClose = { Workshop.showing.value = null }, onAsk = { ctl.send(it) },
+                            onTalk = { Workshop.showing.value = null; tab.intValue = 0; ctl.chatOpen = true; ctl.send(it) })
+                    }
+                }
+            }
+            BackHandler(showing != null) { Workshop.showing.value = null }
+        }
+    }
+
+    @Composable
+    private fun TabContent() {
+        AnimatedContent(tab.intValue, transitionSpec = {
                                 (fadeIn(tween(260, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.985f))
                                     .togetherWith(fadeOut(tween(140)))
                             }, label = "tabs") { t ->
@@ -250,25 +292,6 @@ class MainActivity : ComponentActivity() {
                                     else -> SetupScreen({ connectGoogle() }, { askPermissions() })
                                 }
                             }
-                        }
-                        if (!imeOpen) {
-                            TabBar(listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
-                                "Systems" to TabGlyph.GEAR), tab.intValue) { tab.intValue = it }
-                        }
-                    }
-                }
-            }
-            // Anything Atlas made slides up over the app, wherever Jon is.
-            AnimatedVisibility(showing != null && booted, enter = fadeIn(tween(200)) + slideInVertically(tween(320)) { it / 6 },
-                exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 6 }) {
-                lastShown?.let { id ->
-                    Box(Modifier.fillMaxSize().background(Holo.ground)) {
-                        MadeScreen(id, onClose = { Workshop.showing.value = null }, onAsk = { ctl.send(it) })
-                    }
-                }
-            }
-            BackHandler(showing != null) { Workshop.showing.value = null }
-        }
     }
 
     companion object {

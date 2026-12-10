@@ -52,6 +52,14 @@ import com.jondude.lifeos.make.Workshop
 import com.jondude.lifeos.ui.made.MadeLibrary
 import com.jondude.lifeos.ui.made.MadeScreen
 import org.json.JSONObject
+import com.jondude.lifeos.make.Face
+import com.jondude.lifeos.make.Kind
+import com.jondude.lifeos.ui.TabRail
+import com.jondude.lifeos.core.GuideState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -298,4 +306,77 @@ class ScreenshotTest {
             )) {}
         }
     }
+
+    // ---------- The front door and faces ----------
+
+    private fun face(need: String, pinned: Boolean = false): String {
+        val (title, spec) = Face.template(need)!!
+        if (pinned) spec.put("pinned", true)
+        return Workshop.make(Kind.FACE, title, spec).first.id
+    }
+
+    /** A face Atlas might build, with each kind of block it holds. Sample data only. */
+    private fun richFace(): String = Workshop.make(Kind.FACE, "Workbench build", JSONObject("""{"need":"help me plan the workbench build this weekend","blocks":[
+        {"type":"text","text":"Saturday morning is clear. The lumber run fits before lunch."},
+        {"type":"checklist","title":"Steps","items":[{"text":"Cut list from the model","done":true},{"text":"Buy lumber and screws","due":"2026-12-12"},{"text":"Assemble the frame"},{"text":"Hang the lights"}]},
+        {"type":"numbers","title":"Budget","items":[{"label":"Lumber","value":"118","unit":"$"},{"label":"Lights","value":"108","unit":"$"},{"label":"Hardware","value":"","unit":"$","note":"no quote yet"}]},
+        {"type":"calendar","days":3},
+        {"type":"scratch","title":"Notes","text":"Check the stud spacing before hanging the chains."},
+        {"type":"actions","items":[{"label":"Shopping list","ask":"Turn the steps into a shopping list"},{"label":"Add to tasks","do":{"type":"add_task","title":"Buy lumber"}}]}
+    ]}""")).first.id
+
+    @Test fun coreDoor() {
+        // A fresh install: the tour is offered once, and two faces are already kept.
+        face("Plan my day", pinned = true); face("Prep for an interview")
+        Store.chat.replaceAll(emptyList())
+        val ctl = AtlasControl(rule.activity)
+        shot("9-door") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+    }
+
+    @Test fun coreTourOn() {
+        GuideState.setOn(true)
+        try {
+            val ctl = AtlasControl(rule.activity)
+            shot("9b-door-tour") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+        } finally { GuideState.setOn(false) }
+    }
+
+    @Test fun faceRich() { val id = richFace(); shot("9c-face") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    fun faceInterview() { val id = face("Prep for an interview"); shot("9d-face-interview") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test fun faceToday() { val id = face("Plan my day"); shot("9e-face-today") { MadeScreen(id, {}, {}, gl = false) } }
+
+    // ---------- Tablet: worked out from the screen, no setting ----------
+
+    @Composable
+    private fun Tablet(selected: Int, content: @Composable () -> Unit) {
+        Row(Modifier.fillMaxSize()) {
+            TabRail(listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
+                "Systems" to TabGlyph.GEAR), selected) {}
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxHeight().widthIn(max = if (selected == 0) 1180.dp else 860.dp)) { content() }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletCore() {
+        face("Plan my day", pinned = true); face("Prep for an interview")
+        val ctl = AtlasControl(rule.activity)
+        shot("10-tablet-core") { Tablet(0) { AtlasScreen(ctl, 0) } }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletFace() { val id = richFace(); shot("10b-tablet-face") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-xhdpi")
+    fun tabletPortrait() {
+        val ctl = AtlasControl(rule.activity)
+        shot("10c-tablet-portrait") { Tablet(0) { AtlasScreen(ctl, 0) } }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletLife() { LifeOps.openView.value = "today"; val ctl = AtlasControl(rule.activity); shot("10d-tablet-life") { Tablet(1) { LifeScreen(ctl) {} } } }
 }

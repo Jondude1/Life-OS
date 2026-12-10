@@ -15,11 +15,12 @@ object Kind {
     const val CHART = "chart"
     const val CHECKLIST = "checklist"
     const val PAGE = "page"
-    val ALL = listOf(SHEET, MODEL, DOC, CHART, CHECKLIST, PAGE)
+    const val FACE = "face"
+    val ALL = listOf(SHEET, MODEL, DOC, CHART, CHECKLIST, PAGE, FACE)
 
     fun noun(kind: String) = when (kind) {
         SHEET -> "spreadsheet"; MODEL -> "3D model"; DOC -> "document"; CHART -> "chart"
-        CHECKLIST -> "checklist"; PAGE -> "page"; else -> "thing"
+        CHECKLIST -> "checklist"; PAGE -> "page"; FACE -> "face"; else -> "thing"
     }
 
     fun ext(kind: String) = when (kind) {
@@ -132,6 +133,7 @@ object Specs {
         Kind.DOC to listOf("doc", "document", "report", "markdown", "md", "note", "brief", "plan", "guide", "letter", "summary", "text", "itinerary"),
         Kind.CHART to listOf("chart", "graph", "plot", "bar", "line", "pie", "scatter", "area", "histogram"),
         Kind.CHECKLIST to listOf("checklist", "todo", "todos", "to_do", "packing", "packing_list", "steps", "shopping_list"),
+        Kind.FACE to listOf("face", "board", "workspace", "space", "hub_board", "app_face", "view"),
         Kind.PAGE to listOf("page", "html", "web", "webpage", "app", "widget", "diagram", "svg", "interactive", "calculator", "dashboard", "timeline", "map", "quiz"),
     )
 
@@ -140,6 +142,7 @@ object Specs {
         val k = raw.trim().lowercase().replace(' ', '_').replace('-', '_')
         ALIASES.forEach { (kind, words) -> if (k in words) return kind }
         return when {
+            o.has("blocks") -> Kind.FACE
             o.has("parts") || o.has("vertices") || o.has("mesh") -> Kind.MODEL
             o.has("html") || o.has("svg") -> Kind.PAGE
             o.has("series") || (o.has("chart") && o.opt("chart") is String) -> Kind.CHART
@@ -156,6 +159,7 @@ object Specs {
         Kind.CHECKLIST -> checklist(o).json()
         Kind.PAGE -> page(o).json()
         Kind.MODEL -> model(o).json()
+        Kind.FACE -> Face.spec(o).json()
         else -> doc(o).json()
     }
 
@@ -166,6 +170,7 @@ object Specs {
             Kind.CHECKLIST -> checklist(o).summary()
             Kind.PAGE -> page(o).summary()
             Kind.MODEL -> model(o).summary()
+            Kind.FACE -> Face.spec(o).summary()
             else -> doc(o).summary()
         }
     } catch (_: Exception) { "" }
@@ -475,6 +480,7 @@ box [width x, depth y, height z]; cylinder [diameter, height] (axis along Z); tu
 sphere [diameter]; torus [ring diameter, thickness]; wedge [x, y, z] (slopes down toward +x);
 extrude: "points":[[x,y],...] outline around pos plus "size":[height]; mesh: "vertices":[[x,y,z],...],"faces":[[0,1,2],...].
 Build real objects from many parts at true size; use real colours or material names (oak, steel, glass)."""
+        Kind.FACE -> Face.format()
         else -> "{}"
     }
 }

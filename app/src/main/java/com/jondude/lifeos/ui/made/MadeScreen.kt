@@ -68,7 +68,7 @@ import kotlinx.coroutines.delay
  * (from the Ask bar here or from the chat) the screen updates in place.
  */
 @Composable
-fun MadeScreen(id: String, onClose: () -> Unit, onAsk: (String) -> Unit, gl: Boolean = true) {
+fun MadeScreen(id: String, onClose: () -> Unit, onAsk: (String) -> Unit, gl: Boolean = true, onTalk: (String) -> Unit = onAsk) {
     val all by Store.made.items.collectAsState()
     val m = all.firstOrNull { it.id == id }
     if (m == null) {
@@ -88,7 +88,7 @@ fun MadeScreen(id: String, onClose: () -> Unit, onAsk: (String) -> Unit, gl: Boo
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 MadeHeader(m, onClose, overlay = false) { asking = !asking }
                 AnimatedVisibility(asking, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { AskBar(m, ask) }
-                Box(Modifier.weight(1f)) { MadeBody(m) }
+                Box(Modifier.weight(1f)) { if (m.kind == Kind.FACE) FaceView(m) { onTalk(it) } else MadeBody(m) }
             }
         }
     }
@@ -133,6 +133,10 @@ fun MadeHeader(m: Made, onClose: () -> Unit, overlay: Boolean, onAskToggle: () -
                     fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (m.kind == Kind.FACE) {
+            val pinned = com.jondude.lifeos.make.Face.pinned(m.specJson)
+            GlassText(if (pinned) "●" else "○", active = pinned, color = Holo.cyan) { com.jondude.lifeos.make.FaceOps.pin(m, !pinned) }
+        }
         GlassText("✦", color = Holo.cyan) { onAskToggle() }
         GlassIcon(Icons.Filled.Share, "Share") { try { Workshop.share(ctx, m) } catch (_: Exception) {} }
         if (confirmDelete) {
@@ -155,6 +159,7 @@ private fun AskBar(m: Made, onSend: (String) -> Unit) {
         Kind.CHART -> "Switch to a line chart, add last year…"
         Kind.CHECKLIST -> "Add items, split into sections…"
         Kind.PAGE -> "Change what the page does…"
+        Kind.FACE -> "Add a block, drop one, change what it shows…"
         else -> "Shorten it, add a section, change the tone…"
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

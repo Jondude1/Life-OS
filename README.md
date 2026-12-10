@@ -26,6 +26,19 @@ This copy is personalized for Jon. On first run the app seeds Atlas with his rea
 
 **Building on this repo? Read [VISION.md](VISION.md) first** — it is the standard this project is built and judged against, and [ROADMAP.md](ROADMAP.md) holds the current build sequence toward it.
 
+## The front door and faces
+
+Core opens to one question: **What do you need?** Type it, say it, or tap a suggestion. A quick question gets an answer and one thing to do gets done. A need with parts (plan my day, where do we stand, prep for an interview, plan a trip) gets a **face**: a small screen Atlas builds for that need.
+
+- **Live blocks** show your real data as it is when you open the face: today's top three, habits, goals, people, roles, calendar, tasks, compass, ideas, journal, this week's step, other things Atlas made.
+- **Held blocks** keep what you put in them: a checklist, figures (blank shows as *unknown*, never zero), a scratch pad, and buttons that either ask Atlas something or run one of Atlas's own actions (amber ones still wait for your tap).
+- Faces are kept in Hub → Made and the vault's `Life OS/Made/`. Pin the ones you use to Core, say "bring back the trip board" to reopen one (it opens on the phone straight away), ask Atlas to change one, or delete it.
+- When Nexus can't be reached, the phone builds a starter face for common needs.
+
+**Guided tour.** Off unless you want it: Core offers it once, and you can turn it on or off any time from Core, Systems, or by asking Atlas. It shows one small step at a time, a step clears itself once you've done the thing, and it stays on for as long as you like.
+
+**Phone or tablet.** The app works out which it's on from the screen and builds for it, no setting needed. On a tablet the tabs move to a rail down the side, screens keep to a readable width, and Core and faces spread into two columns when there's room. Atlas is told which screen it's building a face for.
+
 ## The workshop
 
 Atlas can make things and bring them up on screen: spreadsheets, charts, documents, checklists, interactive pages

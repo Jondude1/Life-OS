@@ -4,7 +4,7 @@
 Each phase names its pillar, its definition of done, and how done is verified.
 Update this file as phases land; it is the shared state every agent builds from.*
 
-## Where we are (2026-12-09)
+## Where we are (2026-12-10)
 
 Version one is a real, working app: Atlas companion (voice, wake word, assistant gesture),
 career coach (energy/drain log → compass → roles → weekly step → interview prep), daily hub
@@ -12,6 +12,11 @@ career coach (energy/drain log → compass → roles → weekly step → intervi
 milestones, habits with streaks, journal, weekly review), people tracking, the workshop
 (sheets, charts, docs, pages, 3D models), morning brief and evening check-in, a Nexus vault
 service (port 8766, live and verified 2026-12-09), and a self-updater fed by CI releases.
+
+The front door and the first morphing faces landed on 2026-12-10 (Phase 1b below): Core
+opens to "What do you need?", Atlas builds a face for a need with parts, faces are kept,
+pinned and recalled, an opt-in guided tour walks through the app, and the layout shapes
+itself to a phone or a tablet on its own.
 
 ## Phase 1 — Make it Jon's (in flight, 2026-12-09)
 Pillars: all. First-run seed of Jon's real compass, energy log, roles, people, goals,
@@ -22,6 +27,33 @@ a model that exists there).
 **Done when:** the new release is installed on Jon's phone and his real data is what the
 app opens to. **Verified by:** release published from green CI; Jon's confirmation on the
 device, plus the vault mirror showing the seeded files under `Life OS/`.
+
+## Phase 1b — The front door and the morphing face (first release 2026-12-10)
+Pillars: all (VISION "The form: the face morphs, the brain doesn't" and "The front door").
+Core opens to one prompt, "What do you need?", typed or spoken. A quick question gets an
+answer; one thing to do gets done; a need with parts gets a **face**: a small screen built
+for that need out of blocks. Live blocks (top three, habits, goals, people, roles, calendar,
+tasks, compass, ideas, journal, this week's step, made things) read Jon's real data when
+the face opens, so a face is never a stale copy. Held blocks (checklist, figures, scratch
+pad, action buttons) keep what is typed into them. Figures are blank until a real number is
+entered and show as "unknown", never as zero (law 2). Action buttons go through Atlas's own
+action layer, so the green/amber/red zones hold and every action can be undone (law 4).
+Faces are a kind in the workshop: kept in Hub → Made and the vault's `Life OS/Made/`,
+pinned to Core, recalled by asking ("bring back the trip board", answered on the phone with
+no round trip), refined by asking, or let go. When Nexus can't be reached, the phone builds
+a starter face for common needs (day, week, money, interview, trip, session, people).
+Alongside: an opt-in guided tour (offered once, on or off from Core, Systems or by asking
+Atlas; steps finish themselves when Jon does the thing), and phone-or-tablet detection from
+the screen's smallest width (tablet: side rail, readable widths, two columns when held wide,
+and Atlas told which screen it is building for).
+**Done when:** Jon opens the app to the prompt, asks for something with parts, gets a face
+he keeps using, and brings it back by asking. **Verified by:** release published from green
+CI (unit tests for face reading, editing, recall, starter faces and the tour; rendered
+phone and tablet screenshots on the `screenshots` branch); then Jon's use on his phone and
+tablet, which no build can check.
+**Next in this phase:** faces that refine themselves from use (blocks Jon never touches
+fade, ones he uses move up), a face for each pillar's page as those pages land (The Count
+first), and a face sharing a block with another face.
 
 ## Phase 2 — The Count, made real
 Pillar: The Count. A first-class readiness ledger: income streams (job, channel, shop,

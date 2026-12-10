@@ -42,6 +42,16 @@ object Brain {
 
     private const val MAX_ROUNDS = 4
 
+    /** Added to the system prompt when Jon came in through the front door ("What do you need?"). */
+    private const val DOOR = """
+
+FRONT DOOR: Jon asked this from the front door of the app ("What do you need?"). Give him what fits the need:
+- A quick question gets a short answer. One thing to do gets done.
+- A job with parts, or something he'll come back to (a trip, an application or interview, planning a day or week, money and where things stand,
+  a project, a session to prep), gets a face: make {kind:"face", title, need, blocks:[...]}. The face is the answer, so keep your reply to a line or two.
+- If a face he already has fits (see the made list), bring it back with show_made, or update it with make + replaces. Don't make a near copy.
+"""
+
     data class Reply(val text: String, val actions: List<ActionRecord>)
 
     val configured: Boolean
@@ -113,20 +123,22 @@ What you know about Jon:
             facts.takeLast(20).forEach { append("- ${it.text}\n") }
         }
         append(com.jondude.lifeos.make.Workshop.context())
+        append("\nScreen: ").append(com.jondude.lifeos.ui.FormFactor.describe()).append("\n")
+        append(com.jondude.lifeos.core.Guide.context(com.jondude.lifeos.core.GuideState.on, com.jondude.lifeos.core.GuideState.current()))
         append(Memory.context())
         val f = focus.value
         if (f.isNotBlank()) append("\nCURRENT FOCUS: $f\n")
     }
 
     /** A turn of conversation from the Atlas screen. Atlas may look things up and act before it answers. */
-    suspend fun chat(ctx: Context, userText: String): Reply {
+    suspend fun chat(ctx: Context, userText: String, door: Boolean = false): Reply {
         thinking.value = true
         live.value = ""
         try {
             Store.addChat(Msg(role = "jon", text = userText))
             bg.launch { Nexus.log("Jon", userText) }
             step.value = "Gathering context"
-            val system = persona() + "\n\n" + Tools.guide() + "\n\n" + context(ctx, userText)
+            val system = persona() + "\n\n" + Tools.guide() + "\n\n" + context(ctx, userText) + if (door) DOOR else ""
             val turn = Store.chat.all.filter { !it.failed }.takeLast(Memory.WINDOW).toMutableList()
             val recs = mutableListOf<ActionRecord>()
             var shown = ""
@@ -142,7 +154,18 @@ What you know about Jon:
                         recs += rec
                         shown = (if (configured) "I can't reach Nexus right now, so I did that on the phone: " else "No brain is connected yet, but I did that on the phone: ") +
                             rec.label.replaceFirstChar { it.lowercase() } + "."
-                    } else { shown = offline(e); failed = true }
+                    } else {
+                        // From the front door, a need the phone recognises still gets a starter face.
+                        val face = if (door && round == 0) com.jondude.lifeos.make.FaceOps.buildLocal(userText) else null
+                        if (face != null) {
+                            com.jondude.lifeos.make.Workshop.present(face.id)
+                            recs += ActionRecord(zone = "green", label = "Built a starter face: ${face.title}", state = "done",
+                                payload = JSONObject().put("type", "make").put("kind", "face").put("title", face.title).toString(), undoRef = "made:${face.id}")
+                                .also { Store.actions.add(it) }
+                            shown = (if (configured) "I can't reach Nexus right now, so I built a starter face on the phone: " else
+                                "No brain is connected yet, so I built a starter face on the phone: ") + face.title + ". I'll make it fit better once I'm back."
+                        } else { shown = offline(e); failed = true }
+                    }
                     break
                 }
                 val (text, proposed) = ActionParser.parse(raw)

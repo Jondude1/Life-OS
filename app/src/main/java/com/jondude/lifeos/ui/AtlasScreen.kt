@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -127,6 +128,8 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val made by Store.made.items.collectAsState()
     var input by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
+    val tablet = form() == Form.TABLET
+    val twoCol = tablet && wide()
     androidx.activity.compose.BackHandler(ctl.chatOpen) { ctl.chatOpen = false }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -155,20 +158,17 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val doneToday = Actions.today().count { it.state == "done" }
 
     fun submit() {
-        if (input.isNotBlank() && !thinking) { val t = input; input = ""; h.tap(); ctl.chatOpen = true; ctl.send(t) } else { h.tap(); ctl.talk() }
+        if (input.isNotBlank() && !thinking) { val t = input; input = ""; h.tap(); ctl.need(t) } else { h.tap(); ctl.talk() }
     }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-        if (ctl.chatOpen) ConversationView(onBack = { ctl.chatOpen = false }, onRetry = { ctl.retry(it) }) else
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        if (ctl.chatOpen) ConversationView(onBack = { ctl.chatOpen = false }, onRetry = { ctl.retry(it) }) else {
+        val leftSide: @Composable ColumnScope.() -> Unit = {
             // ── Greeting
             ScreenHeader(
-                eyebrow = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date(now)),
-                title = greeting(now),
+                eyebrow = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date(now)) + " · " + greeting(now),
+                title = "What do you need?",
                 trailing = { SearchButton { ctl.searchOpen = true } },
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -182,7 +182,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             // ── The reactor
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.pressable(scaleTo = 0.95f) { ctl.talk() }, contentAlignment = Alignment.Center) {
-                    ArcReactor(200.dp, state, if (listening) level else 0.3f)
+                    ArcReactor(if (tablet) 170.dp else 150.dp, state, if (listening) level else 0.3f)
                 }
                 Spacer(Modifier.height(6.dp))
                 val caption = when (state) {
@@ -196,6 +196,9 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                     fontFamily = Holo.sans, fontSize = if (state == CoreState.LISTENING && partial.isNotBlank()) 18.sp else 14.sp,
                     fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.animateContentSize())
             }
+
+            // ── The guided tour, when it's on
+            GuideCard(ctl)
 
             // ── Anything waiting on an OK
             pending.forEach { rec -> ApprovalCard(rec, onApprove = { h.confirm(); scope.launch { Actions.confirm(ctx, rec) } },
@@ -215,6 +218,11 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 }
             }
 
+            // ── Faces: pinned first, then the latest ones
+            FacesPanel(made)
+
+        }
+        val rightSide: @Composable ColumnScope.() -> Unit = {
             // ── Atlas's latest word
             LatestCard(lastJon, lastAtlas, thinking, feed, onOpen = { ctl.chatOpen = true })
 
@@ -222,7 +230,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             TodayCard()
 
             // ── What Atlas made lately
-            val recentMade = made.sortedByDescending { it.updated }.take(3)
+            val recentMade = made.filter { it.kind != com.jondude.lifeos.make.Kind.FACE }.sortedByDescending { it.updated }.take(3)
             if (recentMade.isNotEmpty()) {
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +263,21 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 Glance("Ideas", Holo.purple, "${ideas.count { it.status == "open" }}", "in your inbox")
                 Glance("Activity", Holo.cyan, "$doneToday", "done for you today") { sheet = Sheet.ACTIVITY }
             }
+        }
+        if (twoCol) Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                leftSide(); Spacer(Modifier.height(24.dp))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                rightSide(); Spacer(Modifier.height(24.dp))
+            }
+        } else Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            leftSide(); rightSide()
             Spacer(Modifier.height(24.dp))
+        }
         }
         // soft fade where the content slides under the command bar
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
@@ -265,17 +287,24 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
         // ── Suggestions and the command bar
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
+            (if (ctl.chatOpen) listOf(
                 "Sitrep" to "Sitrep: what's on my plate today? Check my calendar, tasks and anything the hub has.",
                 "Weather" to "What's the weather doing?",
                 "Tomorrow" to "Get me ready for tomorrow.",
-                "Career" to "Where am I on the job search this week, and what's the next move?",
-                "Make" to "Make me something useful from what you know about my week, and show it to me.",
                 "Check-in" to "",
                 "House" to "How's the house?",
-            ).forEach { (n, q) ->
+            ) else listOf(
+                "Plan my day" to "Plan my day",
+                "Where do we stand?" to "Where do we stand on money?",
+                "Prep for an interview" to "Prep me for an interview",
+                "Who should I reach?" to "Who should I reach out to this week?",
+                "Plan a trip" to "Help me plan a trip",
+                "Check-in" to "",
+                "House" to "How's the house?",
+            )).forEach { (n, q) ->
                 Text(n, color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Medium, fontSize = 14.sp,
-                    modifier = Modifier.pressable(enabled = !thinking) { ctl.chatOpen = true; if (q.isBlank()) ctl.startCheckIn() else ctl.send(q) }
+                    modifier = Modifier.pressable(enabled = !thinking) {
+                        when { q.isBlank() -> { ctl.chatOpen = true; ctl.startCheckIn() }; ctl.chatOpen -> ctl.send(q); else -> ctl.need(q) } }
                         .background(Holo.glass, Holo.capsule).border(1.dp, Holo.stroke, Holo.capsule)
                         .padding(horizontal = 14.dp, vertical = 8.dp))
             }
@@ -311,6 +340,24 @@ private fun countdown(ms: Long): String {
         m < 60 -> "${m}m"
         m < 24 * 60 -> "${m / 60}h ${m % 60}m"
         else -> "${m / (24 * 60)}d"
+    }
+}
+
+/** The faces Jon keeps: pinned ones first, then the latest, with the rest a tap away in Hub. */
+@Composable
+private fun FacesPanel(made: List<com.jondude.lifeos.make.Made>) {
+    val faces = made.filter { it.kind == com.jondude.lifeos.make.Kind.FACE }
+    if (faces.isEmpty()) return
+    val pinned = com.jondude.lifeos.make.FaceOps.pinned(faces)
+    val recent = faces.filter { it !in pinned }.sortedByDescending { it.updated }.take(if (pinned.size >= 3) 1 else 3 - pinned.size.coerceAtMost(2))
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Your faces", color = Holo.cyan, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                modifier = Modifier.weight(1f))
+            Text("${faces.size} in Hub  ›", color = Holo.text2, fontFamily = Holo.sans, fontSize = 13.sp,
+                modifier = Modifier.pressable { Nav.tab.value = 3 })
+        }
+        (pinned + recent).forEach { m -> com.jondude.lifeos.ui.made.FaceChip(m) { com.jondude.lifeos.make.Workshop.showing.value = m.id } }
     }
 }
 
@@ -410,7 +457,7 @@ private fun CommandBar(value: String, onChange: (String) -> Unit, thinking: Bool
             cursorBrush = SolidColor(Holo.cyan), maxLines = 4,
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text(if (thinking) "Thinking…" else "Ask Atlas anything", color = Holo.text3,
+                    if (value.isEmpty()) Text(if (thinking) "Thinking…" else "What do you need?", color = Holo.text3,
                         fontFamily = Holo.sans, fontSize = 16.sp)
                     inner()
                 }

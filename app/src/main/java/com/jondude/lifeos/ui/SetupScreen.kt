@@ -134,6 +134,8 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         }
 
         Panel("What Atlas can do") {
+            Body("Start anything from Core's front door: say what you need, and Atlas answers, acts, or builds a face for it: a small screen made " +
+                "for that job, wired to your real data, kept in Hub until you let it go.", size = 14)
             Body("Looks up on its own: calendar, tasks, weather, vault, hub reports, open loops, your goals, habits and people, the house, system status.", size = 14)
             Body("Does on its own (undo in the digest): ideas, notes, career log, memory, journal, top three, goals, habits, people and follow-ups, open apps and sites, " +
                 "directions, timers, alarms, music, flashlight, reminders, research through Hermes, lights and other home commands.", size = 14)
@@ -184,6 +186,8 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
             HoloField(checkHour, { checkHour = it.filter(Char::isDigit).take(2) }, "Evening check-in hour (0-23)")
             HoloButton("Save times") { save() }
         }
+
+        GuidePanel()
 
         BackupPanel()
         Panel("Updates") {

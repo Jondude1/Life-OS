@@ -1,0 +1,293 @@
+package com.jondude.lifeos.make
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * A face: the small app Atlas builds around one need ("plan the trip", "prep for Thursday's interview",
+ * "where do we stand?"). It is a stack of blocks. Some blocks hold what Jon types into the face (a checklist,
+ * figures, a scratch pad); the live blocks are windows onto his real data (today's top three, his people,
+ * the calendar), so a face is never a stale copy. Buttons on a face act through the same action layer Atlas uses.
+ */
+data class FaceBlock(val type: String, val title: String = "", val args: JSONObject = JSONObject()) {
+    fun json(): JSONObject {
+        val o = JSONObject(args.toString())
+        o.put("type", type)
+        if (title.isNotBlank()) o.put("title", title) else o.remove("title")
+        return o
+    }
+    val live: Boolean get() = type in Face.LIVE
+}
+
+data class FaceSpec(val need: String, val blocks: List<FaceBlock>, val pinned: Boolean = false, val accent: String = "") {
+    fun json(): JSONObject = JSONObject().put("need", need).put("pinned", pinned).put("accent", accent)
+        .put("blocks", JSONArray().apply { blocks.forEach { put(it.json()) } })
+
+    fun summary(): String {
+        val live = blocks.count { it.live }
+        return "${blocks.size} block${if (blocks.size == 1) "" else "s"}" + if (live > 0) " · $live live" else ""
+    }
+}
+
+object Face {
+    /** Blocks that show Jon's real data as it is right now. */
+    val LIVE = setOf("top3", "habits", "goals", "people", "roles", "calendar", "tasks", "compass", "ideas", "journal", "step", "made")
+    /** Blocks that keep what Jon (or Atlas) puts in them, inside the face. */
+    val HELD = setOf("text", "numbers", "checklist", "scratch", "actions")
+    val TYPES = LIVE + HELD
+
+    private val TYPE_ALIASES = mapOf(
+        "text" to listOf("text", "markdown", "heading", "paragraph", "intro", "info", "summary", "callout", "md"),
+        "numbers" to listOf("numbers", "stats", "figures", "metrics", "count", "ledger", "kpi", "kpis", "facts", "fields"),
+        "checklist" to listOf("checklist", "todo", "todos", "to_do", "steps", "plan", "list", "tasks_local", "packing"),
+        "scratch" to listOf("scratch", "scratchpad", "notes", "note", "pad", "jot", "freeform", "textarea"),
+        "actions" to listOf("actions", "buttons", "quick_actions", "shortcuts", "do"),
+        "top3" to listOf("top3", "top_three", "big3", "big_three", "priorities"),
+        "habits" to listOf("habits", "habit"),
+        "goals" to listOf("goals", "goal"),
+        "people" to listOf("people", "person", "contacts", "network", "follow_ups", "followups"),
+        "roles" to listOf("roles", "role", "jobs", "applications", "pipeline"),
+        "calendar" to listOf("calendar", "agenda", "schedule", "events"),
+        "tasks" to listOf("tasks", "google_tasks", "task_list", "open_tasks"),
+        "compass" to listOf("compass", "energy", "career_compass"),
+        "ideas" to listOf("ideas", "idea", "inbox"),
+        "journal" to listOf("journal", "mood", "days", "wins"),
+        "step" to listOf("step", "weekly_step", "career_step"),
+        "made" to listOf("made", "made_things", "files", "attachments", "linked"),
+    )
+
+    fun blockType(raw: String): String? {
+        val k = raw.trim().lowercase().replace(' ', '_').replace('-', '_')
+        TYPE_ALIASES.forEach { (t, words) -> if (k in words) return t }
+        return null
+    }
+
+    /** Reads loose JSON into a face. Throws [SpecError] when there's nothing to show. */
+    fun spec(o: JSONObject): FaceSpec {
+        val arr = o.optJSONArray("blocks") ?: o.optJSONArray("sections") ?: o.optJSONArray("cards") ?: o.optJSONArray("parts")
+            ?: throw SpecError("a face needs \"blocks\": a list like [{\"type\":\"top3\"},{\"type\":\"checklist\",\"items\":[...]}]")
+        val blocks = mutableListOf<FaceBlock>()
+        for (i in 0 until arr.length()) {
+            val b = when (val v = arr.opt(i)) {
+                is JSONObject -> v
+                is String -> if (blockType(v) != null) JSONObject().put("type", v) else JSONObject().put("type", "text").put("text", v)
+                else -> continue
+            }
+            block(b)?.let { blocks += it }
+            if (blocks.size >= 16) break
+        }
+        if (blocks.isEmpty()) throw SpecError("a face needs at least one block")
+        val need = (o.optString("need").ifBlank { o.optString("purpose") }).trim().take(300)
+        return FaceSpec(need, blocks, o.optBoolean("pinned", false), o.optString("accent"))
+    }
+
+    private fun block(b: JSONObject): FaceBlock? {
+        val rawType = b.optString("type").ifBlank { b.optString("kind") }.ifBlank { b.optString("block") }
+        val type = blockType(rawType) ?: when {
+            b.has("items") && b.optJSONArray("items")?.optJSONObject(0)?.has("label") == true &&
+                b.optJSONArray("items")?.optJSONObject(0)?.let { it.has("ask") || it.has("do") } == true -> "actions"
+            b.has("items") && b.optJSONArray("items")?.optJSONObject(0)?.has("label") == true -> "numbers"
+            b.has("items") -> "checklist"
+            else -> "text"
+        }
+        val title = b.optString("title").ifBlank { b.optString("heading") }.ifBlank { b.optString("label") }.trim().take(80)
+        val a = JSONObject()
+        when (type) {
+            "text" -> {
+                val t = b.optString("text").ifBlank { b.optString("markdown") }.ifBlank { b.optString("body") }.ifBlank { b.optString("content") }
+                if (t.isBlank() && title.isBlank()) return null
+                a.put("text", t.take(4000))
+            }
+            "numbers" -> a.put("items", JSONArray().apply {
+                items(b).forEach { (it, s) ->
+                    val label = it?.optString("label")?.ifBlank { it.optString("name") } ?: s
+                    if (label.isNullOrBlank()) return@forEach
+                    val raw = it?.opt("value")
+                    // A figure is real or it's blank: never a guess. Blank shows as "unknown" until someone fills it.
+                    val value = when (raw) { null, JSONObject.NULL -> ""; is Number -> Specs.fmt(raw.toDouble()); else -> raw.toString().trim() }
+                    put(JSONObject().put("label", label.take(60)).put("value", value.take(40))
+                        .put("unit", it?.optString("unit").orEmpty().take(20)).put("note", it?.optString("note").orEmpty().take(200)))
+                }
+            })
+            "checklist" -> a.put("items", JSONArray().apply {
+                items(b).forEach { (it, s) ->
+                    val text = it?.optString("text")?.ifBlank { it.optString("label") }?.ifBlank { it.optString("name") } ?: s
+                    if (text.isNullOrBlank()) return@forEach
+                    put(JSONObject().put("text", text.take(200)).put("done", it?.optBoolean("done") ?: false)
+                        .put("due", it?.optString("due").orEmpty().take(10)))
+                }
+            })
+            "scratch" -> a.put("text", b.optString("text").take(8000)).put("hint", b.optString("hint").take(80))
+            "actions" -> a.put("items", JSONArray().apply {
+                items(b).forEach { (it, s) ->
+                    val label = it?.optString("label")?.ifBlank { it.optString("text") } ?: s
+                    if (label.isNullOrBlank()) return@forEach
+                    val o = JSONObject().put("label", label.take(40))
+                    val ask = it?.optString("ask")?.ifBlank { it.optString("prompt") }.orEmpty()
+                    val doIt = it?.optJSONObject("do") ?: it?.optJSONObject("action")
+                    when {
+                        doIt != null && doIt.optString("type").isNotBlank() -> o.put("do", doIt)
+                        ask.isNotBlank() -> o.put("ask", ask.take(600))
+                        else -> o.put("ask", label)
+                    }
+                    put(o)
+                }
+            })
+            else -> {
+                // Live blocks: keep the few filters each understands.
+                for (k in listOf("area", "filter", "status", "query", "days")) if (b.has(k)) a.put(k, b.get(k))
+                (b.optJSONArray("names") ?: b.optJSONArray("titles"))?.let { a.put(if (type == "made") "titles" else "names", it) }
+            }
+        }
+        if (type in setOf("numbers", "checklist", "actions") && (a.optJSONArray("items")?.length() ?: 0) == 0) {
+            if (type == "checklist") a.put("items", JSONArray()) else return null
+        }
+        return FaceBlock(type, title, a)
+    }
+
+    private fun items(b: JSONObject): List<Pair<JSONObject?, String?>> {
+        val arr = b.optJSONArray("items") ?: b.optJSONArray("rows") ?: b.optJSONArray("buttons") ?: return emptyList()
+        return (0 until minOf(arr.length(), 40)).map { i ->
+            when (val v = arr.opt(i)) { is JSONObject -> v to null; else -> null to v?.toString() }
+        }
+    }
+
+    fun format(): String = """{"need":"what Jon asked for, in his words","blocks":[
+  {"type":"text","title":"","text":"a line or two of framing; markdown is fine"},
+  {"type":"checklist","title":"Steps","items":[{"text":"...","done":false,"due":"YYYY-MM-DD or empty"}]},
+  {"type":"numbers","title":"Where it stands","items":[{"label":"Runway","value":"","unit":"months","note":"where the figure came from"}]},
+  {"type":"scratch","title":"Notes","hint":"what to jot here"},
+  {"type":"actions","title":"","items":[{"label":"Draft the follow-up","ask":"what to ask you when tapped"},{"label":"Add to tasks","do":{"type":"add_task","title":"..."}}]},
+  live blocks (they show his real data as it is when he opens the face; add filters where useful):
+  {"type":"top3"} {"type":"habits"} {"type":"goals","area":"Career"} {"type":"people","filter":"due|all","names":["..."]}
+  {"type":"roles","status":"interviewing"} {"type":"calendar","days":7,"query":"word in the event title"} {"type":"tasks"}
+  {"type":"compass"} {"type":"ideas","query":"..."} {"type":"journal","days":7} {"type":"step"} {"type":"made","titles":["..."]}
+]}"""
+
+    // ---------- Changes made from the face itself ----------
+
+    private fun edit(spec: JSONObject, bi: Int, f: (JSONObject) -> Unit): JSONObject {
+        val o = JSONObject(spec.toString())
+        val b = o.optJSONArray("blocks")?.optJSONObject(bi) ?: return o
+        f(b)
+        return o
+    }
+
+    fun toggleItem(spec: JSONObject, bi: Int, ii: Int): JSONObject = edit(spec, bi) { b ->
+        b.optJSONArray("items")?.optJSONObject(ii)?.let { it.put("done", !it.optBoolean("done")) }
+    }
+
+    fun addItem(spec: JSONObject, bi: Int, text: String): JSONObject = edit(spec, bi) { b ->
+        if (text.isBlank()) return@edit
+        val arr = b.optJSONArray("items") ?: JSONArray().also { b.put("items", it) }
+        arr.put(JSONObject().put("text", text.trim().take(200)).put("done", false).put("due", ""))
+    }
+
+    fun setScratch(spec: JSONObject, bi: Int, text: String): JSONObject = edit(spec, bi) { it.put("text", text.take(8000)) }
+
+    fun setNumber(spec: JSONObject, bi: Int, ii: Int, value: String): JSONObject = edit(spec, bi) { b ->
+        b.optJSONArray("items")?.optJSONObject(ii)?.put("value", value.trim().take(40))
+    }
+
+    fun setPinned(spec: JSONObject, pinned: Boolean): JSONObject = JSONObject(spec.toString()).put("pinned", pinned)
+
+    fun pinned(spec: JSONObject): Boolean = spec.optBoolean("pinned", false)
+
+    // ---------- The vault copy ----------
+
+    fun markdown(title: String, f: FaceSpec): String = buildString {
+        if (f.need.isNotBlank()) append("> ${f.need}\n\n")
+        f.blocks.forEach { b ->
+            val head = b.title.ifBlank { if (b.live) liveName(b.type) else "" }
+            if (head.isNotBlank()) append("## $head\n\n")
+            when (b.type) {
+                "text" -> append(b.args.optString("text")).append("\n\n")
+                "checklist" -> { b.args.optJSONArray("items")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let {
+                    append("- [${if (it.optBoolean("done")) "x" else " "}] ${it.optString("text")}${it.optString("due").let { d -> if (d.isNotBlank()) " (by $d)" else "" }}\n") } }; append("\n") }
+                "numbers" -> { b.args.optJSONArray("items")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let {
+                    val v = it.optString("value").ifBlank { "unknown" }
+                    append("- ${it.optString("label")}: $v${it.optString("unit").let { u -> if (u.isNotBlank() && v != "unknown") " $u" else "" }}" +
+                        it.optString("note").let { n -> if (n.isNotBlank()) " — $n" else "" } + "\n") } }; append("\n") }
+                "scratch" -> append(b.args.optString("text").ifBlank { "_Empty._" }).append("\n\n")
+                "actions" -> { b.args.optJSONArray("items")?.let { arr -> append((0 until arr.length()).joinToString(" · ") { arr.optJSONObject(it).optString("label") }) }; append("\n\n") }
+                else -> append("_Live: shows ${liveName(b.type).lowercase()} from Life OS when opened._\n\n")
+            }
+        }
+    }
+
+    fun liveName(type: String) = when (type) {
+        "top3" -> "Today's top three"; "habits" -> "Habits"; "goals" -> "Goals"; "people" -> "People"; "roles" -> "Roles"
+        "calendar" -> "Calendar"; "tasks" -> "Tasks"; "compass" -> "Career compass"; "ideas" -> "Ideas"
+        "journal" -> "Journal"; "step" -> "This week's step"; "made" -> "Made things"; else -> type.replaceFirstChar { it.uppercase() }
+    }
+
+    // ---------- The front door, on the phone ----------
+
+    private val RECALL = Regex("^(?:please\\s+)?(?:bring back|bring up|pull up|reopen|re-open|go back to|open|show(?: me)?|get)\\s+(?:up\\s+)?(?:the|my)\\s+(.+?)$",
+        RegexOption.IGNORE_CASE)
+
+    /**
+     * "Bring back the one from the interview prep" -> "interview prep". Only phrasings that clearly point at
+     * something already made count, so "open the garage" still goes to Atlas.
+     */
+    fun recallQuery(text: String): String? {
+        val t = text.trim().trimEnd('.', '!', '?')
+        val m = RECALL.find(t) ?: return null
+        var q = m.groupValues[1].trim()
+        val pointsAtFace = Regex("\\b(one|face|board|workspace|screen|page|thing)\\b", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        q = q.replace(Regex("^(?:one|face|board|workspace|screen|thing)\\s+(?:from|for|about|on)\\s+(?:the\\s+|my\\s+)?", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+(?:one|face|board|workspace|screen|page|thing)$", RegexOption.IGNORE_CASE), "").trim()
+        val onlyTheWord = Regex("^(?:one|face|board|workspace|screen|page|thing)$", RegexOption.IGNORE_CASE).matches(q)
+        return if (pointsAtFace && !onlyTheWord && q.length >= 3) q else null
+    }
+
+    /** A starter face for a common need, built on the phone. Atlas makes better ones; this is for when it can't be reached. */
+    fun template(need: String): Pair<String, JSONObject>? {
+        val t = need.lowercase()
+        fun has(vararg w: String) = w.any { Regex("\\b${Regex.escape(it)}").containsMatchIn(t) }
+        fun b(type: String, title: String = "", vararg kv: Pair<String, Any>) =
+            JSONObject().put("type", type).also { o -> if (title.isNotBlank()) o.put("title", title); kv.forEach { (k, v) -> o.put(k, v) } }
+        fun list(vararg items: String) = JSONArray().apply { items.forEach { put(JSONObject().put("text", it)) } }
+        fun asks(vararg items: Pair<String, String>) = JSONArray().apply { items.forEach { (l, a) -> put(JSONObject().put("label", l).put("ask", a)) } }
+        val (title, blocks) = when {
+            has("where do we stand", "money", "budget", "debt", "runway", "finances", "savings", "the count", "income") -> "The Count" to listOf(
+                b("text", "", "text" to "Figures stay blank until they come from a real record."),
+                b("numbers", "Where we stand", "items" to JSONArray().apply {
+                    listOf("Income this month" to "$", "Debt left" to "$", "Runway" to "months", "Saved this month" to "$").forEach { (l, u) ->
+                        put(JSONObject().put("label", l).put("value", "").put("unit", u)) } }),
+                b("goals", "", "area" to "Money"),
+                b("scratch", "Notes", "hint" to "Where each figure came from"),
+                b("actions", "", "items" to asks("Build the ledger with me" to "Help me fill in where we stand: income, debts and runway. Ask me for each figure one at a time; don't guess any.")))
+            has("interview", "application", "apply", "applying", "job", "offer", "recruiter") -> "Application workspace" to listOf(
+                b("roles"),
+                b("checklist", "Before the conversation", "items" to list("Read up on the company and the role", "Pick three stories that fit the role",
+                    "Write the questions to ask them", "Know your number: floor and target", "Send a thank-you note after")),
+                b("compass"),
+                b("people", "", "filter" to "all"),
+                b("scratch", "Notes", "hint" to "What they said, names, next steps"),
+                b("actions", "", "items" to asks("Practice with me" to "Run a short mock interview with me for the role I'm preparing for. One question at a time.",
+                    "Draft a thank-you" to "Draft a short thank-you note for my last interview for me to send myself.")))
+            has("trip", "travel", "vacation", "flight", "hotel", "packing", "pack for") -> "Trip board" to listOf(
+                b("calendar", "Coming up", "days" to 14),
+                b("checklist", "Before we go", "items" to list("Confirm where we're staying", "Plan the drive or flights", "Arrange care for the pets", "Pack")),
+                b("scratch", "Plans", "hint" to "Dates, addresses, ideas"),
+                b("actions", "", "items" to asks("Make a packing list" to "Make me a packing list for this trip as a checklist.")))
+            has("session", "d&d", "dnd", "campaign", "dungeon") -> "Session board" to listOf(
+                b("calendar", "Next sessions", "days" to 14, "query" to "session"),
+                b("checklist", "Prep", "items" to list("Recap last session", "What the players want next", "One new location", "One new character", "Loot and rewards")),
+                b("scratch", "Notes", "hint" to "Ideas for the table"))
+            has("reach out", "follow up", "follow-up", "network", "people", "contacts", "who should i") -> "People to reach" to listOf(
+                b("people", "", "filter" to "due"),
+                b("people", "Everyone", "filter" to "all"),
+                b("actions", "", "items" to asks("Who should I reach?" to "Look at my people, roles and compass and suggest who I should reach out to this week and why.")))
+            has("week", "review", "sunday") -> "This week" to listOf(
+                b("goals"), b("habits"), b("journal", "", "days" to 7), b("step"),
+                b("actions", "", "items" to asks("Start my review" to "Let's do my weekly review, one question at a time.")))
+            has("day", "today", "morning", "plan my", "focus", "tomorrow") -> "Today" to listOf(
+                b("top3"), b("calendar", "", "days" to 1), b("tasks"), b("habits"),
+                b("actions", "", "items" to asks("Plan my day" to "Help me plan today: propose my top three from what's open, then set them when I agree.")))
+            else -> return null
+        }
+        return title to JSONObject().put("need", need.trim()).put("blocks", JSONArray().apply { blocks.forEach { put(it) } })
+    }
+}

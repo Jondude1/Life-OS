@@ -84,6 +84,7 @@ object Workshop {
 
     private fun defaultTitle(kind: String, canon: JSONObject): String = when (kind) {
         Kind.DOC -> canon.optString("markdown").lineSequence().firstOrNull { it.isNotBlank() }?.trimStart('#', ' ')?.take(60) ?: "Document"
+        Kind.FACE -> canon.optString("need").trim().take(48).replaceFirstChar { it.uppercase() }.ifBlank { "Face" }
         else -> Kind.noun(kind).replaceFirstChar { it.uppercase() }
     }
 
@@ -142,7 +143,10 @@ object Workshop {
         val r = recent(8)
         if (r.isEmpty()) return ""
         return "\nThings you've made for Jon (newest first; use show_made to bring one up, make with replaces to change one):\n" +
-            r.joinToString("\n") { "- ${Kind.noun(it.kind)} \"${it.title}\" (${it.summary}) made ${Logic.dayId(it.created)}" } + "\n"
+            r.joinToString("\n") { "- ${Kind.noun(it.kind)} \"${it.title}\" (${it.summary}) made ${Logic.dayId(it.created)}" +
+                if (it.kind == Kind.FACE) " for: ${it.specJson.optString("need").take(80)}" + (if (Face.pinned(it.specJson)) " [pinned]" else "") else "" } + "\n" +
+            Store.made.all.filter { it.kind == Kind.FACE && it !in r }.takeIf { it.isNotEmpty() }?.let { older ->
+                "Older faces: " + older.sortedByDescending { it.updated }.take(12).joinToString("; ") { "\"${it.title}\"" } + "\n" } .orEmpty()
     }
 
     /** The content of one thing in plain text, for read_made. */
@@ -155,6 +159,7 @@ object Workshop {
                 Kind.DOC -> Specs.doc(o).markdown
                 Kind.CHECKLIST -> Specs.checklist(o).markdown(m.title)
                 Kind.PAGE -> Specs.page(o).html
+                Kind.FACE -> Face.markdown(m.title, Face.spec(o)) + "\nBlocks as JSON (for make with replaces):\n" + o.toString()
                 else -> o.toString()
             }
         } catch (_: Exception) { o.toString() }
@@ -174,6 +179,7 @@ object Workshop {
             Kind.MODEL -> f.writeBytes(Geo.writeStl(Geo.build(Specs.model(o), dir), hidden))
             Kind.PAGE -> f.writeText(Specs.page(o).html)
             Kind.CHECKLIST -> f.writeText(Specs.checklist(o).markdown(m.title))
+            Kind.FACE -> f.writeText("# ${m.title}\n\n" + Face.markdown(m.title, Face.spec(o)))
             else -> f.writeText(Specs.doc(o).markdown)
         }
         return f
@@ -227,7 +233,7 @@ object Workshop {
     fun vaultMarkdown(m: Made): String = buildString {
         val o = m.specJson
         append("# ${m.title}\n\n")
-        append("${Kind.noun(m.kind).replaceFirstChar { it.uppercase() }} made by ${if (m.source == "import") "an import" else m.source.replaceFirstChar { it.uppercase() }} " +
+        append("${Kind.noun(m.kind).replaceFirstChar { it.uppercase() }} made by ${when (m.source) { "import" -> "an import"; "phone" -> "the phone (a starter, made offline)"; else -> m.source.replaceFirstChar { it.uppercase() } }} " +
             "in Life OS on ${Logic.dayId(m.created)}. ${m.summary}\n\n")
         try {
             when (m.kind) {
@@ -235,6 +241,7 @@ object Workshop {
                 Kind.CHART -> { val c = Specs.chart(o); append(table(c.sheet().columns, c.sheet().rows)) }
                 Kind.CHECKLIST -> append(Specs.checklist(o).markdown(m.title).substringAfter("\n\n"))
                 Kind.DOC -> append(Specs.doc(o).markdown)
+                Kind.FACE -> append(Face.markdown(m.title, Face.spec(o)))
                 Kind.PAGE -> append("The page itself is saved beside this note as \"${Logic.fileName(m.title)}.html\".\n")
                 Kind.MODEL -> {
                     val spec = Specs.model(o)
@@ -244,7 +251,7 @@ object Workshop {
                 }
             }
         } catch (_: Exception) {}
-        if (m.kind == Kind.MODEL || m.kind == Kind.CHART) append("\n```json\n${o.toString(2)}\n```\n")
+        if (m.kind == Kind.MODEL || m.kind == Kind.CHART || m.kind == Kind.FACE) append("\n```json\n${o.toString(2)}\n```\n")
     }
 
     private fun table(cols: List<String>, rows: List<List<String>>): String = buildString {

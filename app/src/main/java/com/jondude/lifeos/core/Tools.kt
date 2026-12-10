@@ -19,7 +19,7 @@ object Tools {
     val GREEN = setOf(
         "add_idea", "add_note", "log_energy", "add_role", "set_step", "remember", "vault_note",
         "open", "navigate", "set_timer", "set_alarm", "media", "flashlight", "remind", "research", "home",
-        "make", "show_made",
+        "make", "show_made", "pin_face", "guide",
         "set_top3", "done_top3", "add_goal", "goal_progress", "add_habit", "check_habit", "journal", "add_win", "open_life", "add_person", "log_contact",
     )
     val AMBER = setOf("add_event", "add_task", "complete_task", "text", "call", "email", "hermes_job")
@@ -55,6 +55,8 @@ object Tools {
         "read_made" -> "WORKSHOP.READ"
         "make" -> "WORKSHOP.BUILD"
         "show_made" -> "WORKSHOP.OPEN"
+        "pin_face" -> "FACE.PIN"
+        "guide" -> "GUIDE.SET"
         "add_idea" -> "IDEAS.WRITE"
         "add_note" -> "NOTES.WRITE"
         "log_energy" -> "COMPASS.LOG"
@@ -123,6 +125,8 @@ object Tools {
         "make" -> (if (a.optString("replaces").isNotBlank()) "Updated" else if (a.optString("request").isNotBlank()) "Building" else "Made") +
             " ${com.jondude.lifeos.make.Kind.noun(com.jondude.lifeos.make.Specs.kindOf(a.optString("kind"), a))}: ${a.optString("title").ifBlank { a.optString("replaces") }}"
         "show_made" -> "Brought up: ${a.optString("title")}"
+        "pin_face" -> (if (a.optBoolean("pinned", true)) "Pinned to Core: " else "Unpinned: ") + a.optString("title")
+        "guide" -> if (a.optBoolean("on", true)) "Turned the guided tour on" else "Turned the guided tour off"
         "set_top3" -> "Today's top three: " + (a.optJSONArray("items")?.let { arr -> (0 until arr.length()).joinToString("; ") { arr.optString(it) } } ?: "")
         "done_top3" -> "Ticked off: ${a.optString("item")}"
         "add_goal" -> "New goal: ${a.optString("title")}"
@@ -205,6 +209,17 @@ make {kind, title, ...content} - kinds and their content:
   The JSON may run over many lines. Real data only: never invent prices, specs or facts; say in notes where they came from.
 show_made {title} - bring something you made back up on screen
 made {} - list what you've made; read_made {title} - read one back before changing or discussing it
+
+FACES (the app is agent-first: a face is the small app of the moment, built around one need and wired to his real data):
+  Build one with make {kind:"face", title, need, blocks:[...]}. Block format:
+  ${com.jondude.lifeos.make.Face.format()}
+  Use live blocks for anything his data already holds (never copy his top three, people or calendar into text). Use checklist for the steps of the job,
+  numbers for figures (leave value "" when you don't know it; it shows as unknown, never as zero), scratch for notes he'll type, actions for the next moves.
+  An action button either asks you something ("ask") or runs one of your own actions ("do", e.g. {"type":"add_task","title":"..."}); amber actions still wait for his tap.
+  Keep a face to 3-8 blocks, most useful first. Before making one, check the faces he already has (in the made list): if one fits, bring it back
+  with show_made, or change it with make + replaces, instead of making a near copy.
+pin_face {title, pinned: true|false} - keep a face on Core (pin the ones he uses daily, or when he asks)
+guide {on: true|false} - turn the guided tour of the app on or off when he asks; offer it if he seems unsure how something works
 
 You never buy anything, move money, sign anything or change account settings. Say so if asked.
 Be proactive within these: if Jon says "I'm heading to the office", offer directions; if he mentions something that gave him energy or drained him, log it without asking; if a question needs his calendar or vault, look it up instead of guessing.

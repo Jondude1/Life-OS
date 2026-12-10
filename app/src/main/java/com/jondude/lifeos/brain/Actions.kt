@@ -118,6 +118,19 @@ object Actions {
                 if (m == null) Outcome(ok = false, note = "nothing made by that name")
                 else { if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff), m.title, "Tap to open it.", "made:${m.id}"); Outcome(note = m.title) }
             }
+            "pin_face" -> {
+                val m = com.jondude.lifeos.make.FaceOps.find(a.optString("title").ifBlank { a.optString("id") })
+                if (m == null || m.kind != Kind.FACE) Outcome(ok = false, note = "no face by that name") else {
+                    val was = com.jondude.lifeos.make.Face.pinned(m.specJson)
+                    com.jondude.lifeos.make.FaceOps.pin(m, a.optBoolean("pinned", true))
+                    Outcome("pin:${m.id}:$was", note = m.title)
+                }
+            }
+            "guide" -> {
+                val was = com.jondude.lifeos.core.GuideState.on
+                com.jondude.lifeos.core.GuideState.setOn(a.optBoolean("on", true))
+                Outcome("guide:$was")
+            }
             "set_top3" -> {
                 val items = a.optJSONArray("items")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
                     ?: listOf(a.optString("text")).filter { it.isNotBlank() }
@@ -269,6 +282,8 @@ object Actions {
             "habit" -> { Store.habits.remove(id); VaultSync.habits() }
             "person" -> { Store.people.remove(id); VaultSync.people() }
             "personstate" -> { Store.people.upsert(Person.from(JSONObject(id))); VaultSync.people() }
+            "pin" -> id.split(":").let { parts -> Store.made.get(parts[0])?.let { m -> com.jondude.lifeos.make.FaceOps.pin(m, parts.getOrNull(1) == "true") } }
+            "guide" -> com.jondude.lifeos.core.GuideState.setOn(id == "true")
             "habitday" -> id.split(":").let { (hid, day) -> Store.habits.get(hid)?.let { h -> if (day in h.days) LifeOps.toggleHabit(h, day) } }
             "event" -> id.toLongOrNull()?.let { CalendarRepo.deleteEvent(ctx, it) }
             "gtask", "task" -> Tasks.delete(ctx, rec.undoRef)

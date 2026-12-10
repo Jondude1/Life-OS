@@ -44,6 +44,7 @@ fun kindColor(kind: String): Color = when (kind) {
     Kind.CHART -> Holo.purple
     Kind.CHECKLIST -> Holo.amber
     Kind.PAGE -> Holo.yellow
+    Kind.FACE -> Holo.cyan
     else -> Color(0xFFB8C4CE)
 }
 
@@ -79,6 +80,11 @@ fun KindGlyph(kind: String, color: Color = kindColor(kind), size: Dp = 18.dp) {
                 drawRoundRect(color, Offset(w * .12f, h * .12f), Size(w * .76f, h * .76f), CornerRadius(w * .2f), style = s)
                 val p = Path().apply { moveTo(w * .3f, h * .52f); lineTo(w * .45f, h * .66f); lineTo(w * .72f, h * .36f) }
                 drawPath(p, color, style = s)
+            }
+            Kind.FACE -> {
+                drawRoundRect(color, Offset(w * .12f, h * .12f), Size(w * .34f, h * .34f), CornerRadius(w * .1f), style = s)
+                drawRoundRect(color, Offset(w * .54f, h * .12f), Size(w * .34f, h * .34f), CornerRadius(w * .1f), style = s)
+                drawRoundRect(color, Offset(w * .12f, h * .54f), Size(w * .76f, h * .34f), CornerRadius(w * .1f), style = s)
             }
             Kind.PAGE -> {
                 val l = Path().apply { moveTo(w * .36f, h * .26f); lineTo(w * .12f, h * .5f); lineTo(w * .36f, h * .74f) }

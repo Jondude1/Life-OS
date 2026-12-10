@@ -29,13 +29,30 @@ class AtlasControl(private val act: ComponentActivity) {
     var searchOpen by androidx.compose.runtime.mutableStateOf(false)
     private val retried = mutableSetOf<String>()
 
-    fun send(text: String, fromVoice: Boolean = false) {
+    /**
+     * The front door: "What do you need?" A face Jon asks to bring back opens at once, on the phone.
+     * Anything else goes to Atlas, told it came through the door so it can build a face when the need has parts.
+     */
+    fun need(text: String, fromVoice: Boolean = false) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        com.jondude.lifeos.core.GuideState.markAsked()
+        com.jondude.lifeos.make.FaceOps.recall(t)?.let { m ->
+            com.jondude.lifeos.core.Feed.note("WORKSHOP.OPEN", m.title, "ok", "brought back")
+            com.jondude.lifeos.make.Workshop.showing.value = m.id
+            return
+        }
+        chatOpen = true
+        send(t, fromVoice, door = true)
+    }
+
+    fun send(text: String, fromVoice: Boolean = false, door: Boolean = false) {
         val t = text.trim()
         if (t.isEmpty()) return
         if (checkIn) VaultSync.journal("- ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date())}: $t")
         if (checkIn) com.jondude.lifeos.core.LifeOps.journalLine(t, 0)
         act.lifecycleScope.launch {
-            val r = Brain.chat(act, t)
+            val r = Brain.chat(act, t, door)
             if (checkIn) { checkIn = false; Brain.focus.value = "" }
             if (Prefs.speakReplies || fromVoice) {
                 Speaker.speak(r.text) { act.runOnUiThread { afterReply(fromVoice) } }
@@ -71,7 +88,7 @@ class AtlasControl(private val act: ComponentActivity) {
     fun talk() {
         if (Speaker.speaking.value) { Speaker.stop(); return }
         wakeListening.value = false
-        listener.listen { heard -> if (!heard.isNullOrBlank()) send(heard, fromVoice = true) else resumeWake() }
+        listener.listen { heard -> if (!heard.isNullOrBlank()) need(heard, fromVoice = true) else resumeWake() }
     }
 
     fun onResume() { resumed = true; resumeWake(); if (!Brain.thinking.value) retryIfRecentFailure() }
@@ -96,7 +113,7 @@ class AtlasControl(private val act: ComponentActivity) {
                         wakeListening.value = false
                         Speaker.speak("Yes?") { act.runOnUiThread { talk() } }
                     }
-                    else -> { wakeListening.value = false; send(cmd, fromVoice = true) }
+                    else -> { wakeListening.value = false; need(cmd, fromVoice = true) }
                 }
             }
         }
