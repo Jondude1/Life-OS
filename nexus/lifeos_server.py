@@ -48,7 +48,7 @@ _who_cache: dict = {}
 
 def _tailscale_json(*args: str) -> Optional[dict]:
     try:
-        out = subprocess.run(["tailscale", *args, "--json"], capture_output=True, text=True, timeout=4)
+        out = subprocess.run(["tailscale", args[0], "--json", *args[1:]], capture_output=True, text=True, timeout=4)
         return json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip() else None
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
