@@ -37,10 +37,10 @@ object Nexus {
         val out = mutableListOf<String>()
         try {
             if (vaultConfigured) {
-                val r = Http.getJson("${Prefs.vaultUrl}/lifeos/search?q=${Http.enc(q)}&limit=$limit", auth(), 8_000)
+                val r = Http.getJson("${Prefs.vaultUrl}/lifeos/search?q=${Http.enc(q)}&limit=$limit", auth(), 4_000)
                 r.optJSONArray("results")?.let { a -> for (i in 0 until a.length()) out += a.optString(i) }
             } else if (atlasConfigured) {
-                val r = Http.getJson("${Prefs.atlasUrl}/atlas/search?q=${Http.enc(q)}&limit=$limit", auth(), 8_000)
+                val r = Http.getJson("${Prefs.atlasUrl}/atlas/search?q=${Http.enc(q)}&limit=$limit", auth(), 4_000)
                 r.optJSONArray("results")?.let { a -> for (i in 0 until a.length()) out += a.optString(i) }
             }
         } catch (_: Exception) {}

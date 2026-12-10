@@ -1,6 +1,8 @@
 package com.jondude.lifeos.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.jondude.lifeos.brain.Brain
 import com.jondude.lifeos.brain.VaultSync
@@ -22,6 +24,10 @@ class AtlasControl(private val act: ComponentActivity) {
     val wakeListening = MutableStateFlow(false)
     private var resumed = false
     private var checkIn = false
+    /** Whether Core shows the full conversation or the search sheet; set from shortcuts, the widget and notifications too. */
+    var chatOpen by androidx.compose.runtime.mutableStateOf(false)
+    var searchOpen by androidx.compose.runtime.mutableStateOf(false)
+    private val retried = mutableSetOf<String>()
 
     fun send(text: String, fromVoice: Boolean = false) {
         val t = text.trim()
@@ -34,6 +40,21 @@ class AtlasControl(private val act: ComponentActivity) {
                 Speaker.speak(r.text) { act.runOnUiThread { afterReply(fromVoice) } }
             } else afterReply(fromVoice)
         }
+    }
+
+    /** Tries a turn again that failed because no brain answered. */
+    fun retry(failedId: String) {
+        if (Brain.thinking.value) return
+        act.lifecycleScope.launch {
+            val r = Brain.retry(act, failedId) ?: return@launch
+            if (Prefs.speakReplies) Speaker.speak(r.text) { act.runOnUiThread { afterReply(false) } }
+        }
+    }
+
+    /** Sends the last turn again on resume if it failed in the last half hour (the phone was probably off the tailnet). */
+    fun retryIfRecentFailure() {
+        val last = Store.chat.all.lastOrNull() ?: return
+        if (last.failed && last.id !in retried && System.currentTimeMillis() - last.ts < 30 * 60_000L) { retried += last.id; retry(last.id) }
     }
 
     private fun afterReply(fromVoice: Boolean) {
@@ -52,7 +73,7 @@ class AtlasControl(private val act: ComponentActivity) {
         listener.listen { heard -> if (!heard.isNullOrBlank()) send(heard, fromVoice = true) else resumeWake() }
     }
 
-    fun onResume() { resumed = true; resumeWake() }
+    fun onResume() { resumed = true; resumeWake(); if (!Brain.thinking.value) retryIfRecentFailure() }
 
     fun onPause() {
         resumed = false

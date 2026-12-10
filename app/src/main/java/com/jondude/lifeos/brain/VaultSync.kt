@@ -54,6 +54,10 @@ object VaultSync {
             Store.facts.all.joinToString("\n") { "- ${it.text} (${Logic.dayId(it.created)})" } + "\n")
     }
 
+    fun conversationNotes() = later("convnotes") {
+        Nexus.putFile("$ROOT/Atlas conversation notes.md", "# Atlas's notes on our conversations\n\n" + Memory.notes.value + "\n")
+    }
+
     /** Things Atlas made, under "Life OS/Made/": Markdown to read, and the page itself for pages. */
     fun made(m: com.jondude.lifeos.make.Made) = later("made:${m.id}") {
         val name = Logic.fileName(m.title)
@@ -73,7 +77,7 @@ object VaultSync {
 
     /** Push everything once, e.g. right after Nexus is set up. */
     fun all() {
-        compass(); roles(); steps(); ideas(); memory()
+        compass(); roles(); steps(); ideas(); memory(); conversationNotes()
         Store.notes.all.forEach { note(it) }
         Store.made.all.forEach { made(it) }
     }

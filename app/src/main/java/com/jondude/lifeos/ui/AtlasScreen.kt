@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,7 +97,7 @@ private object Links {
     val nexus = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
 }
 
-private enum class Sheet { NONE, CHAT, ACTIVITY }
+private enum class Sheet { NONE, ACTIVITY }
 
 /**
  * Core: a calm home. Greeting, the reactor, anything that needs an OK, Atlas's latest word,
@@ -126,6 +127,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val made by Store.made.items.collectAsState()
     var input by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
+    androidx.activity.compose.BackHandler(ctl.chatOpen) { ctl.chatOpen = false }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) { ctl.greetIfNew() }
@@ -153,11 +155,12 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
     val doneToday = Actions.today().count { it.state == "done" }
 
     fun submit() {
-        if (input.isNotBlank() && !thinking) { val t = input; input = ""; h.tap(); ctl.send(t) } else { h.tap(); ctl.talk() }
+        if (input.isNotBlank() && !thinking) { val t = input; input = ""; h.tap(); ctl.chatOpen = true; ctl.send(t) } else { h.tap(); ctl.talk() }
     }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
+        if (ctl.chatOpen) ConversationView(onBack = { ctl.chatOpen = false }, onRetry = { ctl.retry(it) }) else
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -166,6 +169,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             ScreenHeader(
                 eyebrow = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date(now)),
                 title = greeting(now),
+                trailing = { SearchButton { ctl.searchOpen = true } },
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusChip(when (nexus) { true -> "Nexus online"; false -> "Nexus offline"; null -> "Connecting" }, nexus)
@@ -212,7 +216,7 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             }
 
             // ── Atlas's latest word
-            LatestCard(lastJon, lastAtlas, thinking, feed, onOpen = { sheet = Sheet.CHAT })
+            LatestCard(lastJon, lastAtlas, thinking, feed, onOpen = { ctl.chatOpen = true })
 
             // ── What Atlas made lately
             val recentMade = made.sortedByDescending { it.updated }.take(3)
@@ -268,13 +272,15 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                 "House" to "How's the house?",
             ).forEach { (n, q) ->
                 Text(n, color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Medium, fontSize = 14.sp,
-                    modifier = Modifier.pressable(enabled = !thinking) { if (q.isBlank()) ctl.startCheckIn() else ctl.send(q) }
+                    modifier = Modifier.pressable(enabled = !thinking) { ctl.chatOpen = true; if (q.isBlank()) ctl.startCheckIn() else ctl.send(q) }
                         .background(Holo.glass, Holo.capsule).border(1.dp, Holo.stroke, Holo.capsule)
                         .padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
         CommandBar(input, { input = it }, thinking, listening, ::submit)
     }
+
+    if (ctl.searchOpen) SearchSheet(ctl, onClose = { ctl.searchOpen = false }, onAsk = { q -> ctl.searchOpen = false; ctl.chatOpen = true; ctl.send(q) })
 
     if (sheet != Sheet.NONE) {
         ModalBottomSheet(
@@ -284,7 +290,6 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             scrimColor = Color.Black.copy(alpha = 0.55f),
         ) {
             when (sheet) {
-                Sheet.CHAT -> ConversationSheet(chat, thinking)
                 Sheet.ACTIVITY -> ActivitySheet(feed)
                 Sheet.NONE -> {}
             }
@@ -351,7 +356,7 @@ private fun LatestCard(lastJon: Msg?, lastAtlas: Msg?, thinking: Boolean, feed: 
 }
 
 @Composable
-private fun ThinkingDots() {
+internal fun ThinkingDots() {
     val t = rememberInfiniteTransition(label = "dots")
     Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(3) { i ->
@@ -442,41 +447,6 @@ private fun SendGlyph(color: Color, size: Dp) {
 }
 
 // ── Sheets ───────────────────────────────────────────────────────────────────
-
-@Composable
-private fun ConversationSheet(chat: List<Msg>, thinking: Boolean) {
-    val list = rememberLazyListState()
-    val shown = chat.takeLast(120)
-    LaunchedEffect(shown.size) { if (shown.isNotEmpty()) list.scrollToItem(shown.size - 1) }
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
-        Text("Conversation", color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-            modifier = Modifier.padding(horizontal = 20.dp))
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(shown, key = { it.id }) { Bubble(it) }
-            if (thinking) item { Box(Modifier.background(Holo.glassHi, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp)) { ThinkingDots() } }
-        }
-    }
-}
-
-@Composable
-private fun Bubble(m: Msg) {
-    val mine = m.role == "jon"
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
-        Box(
-            Modifier.widthIn(max = 300.dp)
-                .background(if (mine) Brush.verticalGradient(listOf(Color(0xFF4FE3FF), Color(0xFF22B8E8)))
-                    else SolidColor(Holo.glassHi), shape)
-                .padding(horizontal = 14.dp, vertical = 9.dp)
-        ) {
-            Text(m.text, color = if (mine) Color.Black else Holo.text, fontFamily = Holo.sans, fontSize = 15.5.sp, lineHeight = 21.sp)
-        }
-        Text(SimpleDateFormat("h:mm a", Locale.US).format(Date(m.ts)), color = Holo.text3, fontFamily = Holo.sans, fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-    }
-}
 
 @Composable
 private fun ActivitySheet(feed: List<FeedLine>) {

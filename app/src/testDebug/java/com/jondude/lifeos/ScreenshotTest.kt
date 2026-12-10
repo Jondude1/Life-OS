@@ -26,6 +26,10 @@ import com.jondude.lifeos.core.Role
 import com.jondude.lifeos.core.Step
 import com.jondude.lifeos.core.Store
 import com.jondude.lifeos.ui.AtlasControl
+import com.jondude.lifeos.ui.SearchPanel
+import com.jondude.lifeos.brain.Brain
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.jondude.lifeos.ui.AtlasScreen
 import com.jondude.lifeos.ui.BootCheck
 import com.jondude.lifeos.ui.BootSequence
@@ -168,6 +172,45 @@ class ScreenshotTest {
     @Test fun madeChecklist() { shot("5d-made-checklist") { MadeScreen(made["list"]!!, {}, {}, gl = false) } }
     @Test fun madeModel() { shot("5e-made-model") { MadeScreen(made["model"]!!, {}, {}, gl = false) } }
     @Test fun madeLibrary() { shot("5f-made-library") { WithTabs(2) { MadeLibrary() } } }
+
+    private fun seedConversation() {
+        val now = System.currentTimeMillis()
+        val sheet = made["sheet"]!!
+        Store.chat.replaceAll(listOf(
+            Msg(role = "jon", text = "Can you compare lights for the workbench?", ts = now - 26 * 60 * 60_000L),
+            Msg(role = "atlas", text = "Here's a sheet of six. The **LED shop light** gives the most light for the money.", ts = now - 26 * 60 * 60_000L + 40_000,
+                made = listOf(sheet)),
+            Msg(role = "jon", text = "What should I get done before Friday?", ts = now - 9 * 60_000),
+            Msg(role = "atlas", text = "Three things, in this order:\n\n1. Send the two portfolio pieces to Sam for feedback\n" +
+                "2. Read over the *Studio North* role before the call\n3. Book the car service\n\nThe first one is this week's career step.", ts = now - 8 * 60_000),
+            Msg(role = "jon", text = "Remind me about the car on Thursday", ts = now - 2 * 60_000),
+            Msg(role = "atlas", text = "I can't reach my brain right now (timeout). Your notes, ideas and career log still save on the phone.",
+                ts = now - 2 * 60_000 + 5_000, failed = true),
+        ))
+    }
+
+    @Test fun conversation() {
+        seedConversation()
+        val ctl = AtlasControl(rule.activity)
+        ctl.chatOpen = true
+        shot("6-conversation") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+    }
+
+    @Test fun conversationLive() {
+        seedConversation()
+        Store.chat.replaceAll(Store.chat.all.dropLast(1))
+        Brain.thinking.value = true
+        Brain.step.value = "Checking calendar"
+        Brain.live.value = "Thursday's open after 2, so I'll set it for **2:30**. Want it as a"
+        val ctl = AtlasControl(rule.activity)
+        ctl.chatOpen = true
+        try { shot("6b-conversation-live") { WithTabs(0) { AtlasScreen(ctl, 0) } } }
+        finally { Brain.thinking.value = false; Brain.live.value = ""; Brain.step.value = "" }
+    }
+
+    @Test fun search() {
+        shot("7-search") { Box(Modifier.fillMaxSize().padding(top = 40.dp)) { SearchPanel({}, {}, initial = "workbench") } }
+    }
 
     @Test fun boot() {
         shot("0-boot", advanceMs = 2600) {

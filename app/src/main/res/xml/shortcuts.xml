@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="talk" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_talk_short" android:shortcutLongLabel="@string/sc_talk_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jondude.lifeos"
+            android:targetClass="com.jondude.lifeos.MainActivity">
+            <extra android:name="open" android:value="talk" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="idea" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_idea_short" android:shortcutLongLabel="@string/sc_idea_long">
+        <intent android:action="com.jondude.lifeos.NEW_IDEA" android:targetPackage="com.jondude.lifeos"
+            android:targetClass="com.jondude.lifeos.reach.CaptureActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_search_short" android:shortcutLongLabel="@string/sc_search_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jondude.lifeos"
+            android:targetClass="com.jondude.lifeos.MainActivity">
+            <extra android:name="open" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="checkin" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_checkin_short" android:shortcutLongLabel="@string/sc_checkin_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.jondude.lifeos"
+            android:targetClass="com.jondude.lifeos.MainActivity">
+            <extra android:name="open" android:value="checkin" />
+        </intent>
+    </shortcut>
+</shortcuts>

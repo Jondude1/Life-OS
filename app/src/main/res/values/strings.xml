@@ -1,3 +1,13 @@
 <resources>
     <string name="app_name">Life OS</string>
+    <string name="widget_desc">Your next event, this week\'s step, and one tap to talk to Atlas</string>
+    <string name="tile_label">Ask Atlas</string>
+    <string name="sc_talk_short">Talk</string>
+    <string name="sc_talk_long">Talk to Atlas</string>
+    <string name="sc_idea_short">Idea</string>
+    <string name="sc_idea_long">Save an idea</string>
+    <string name="sc_search_short">Find</string>
+    <string name="sc_search_long">Search everything</string>
+    <string name="sc_checkin_short">Check-in</string>
+    <string name="sc_checkin_long">Evening check-in</string>
 </resources>

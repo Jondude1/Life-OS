@@ -88,6 +88,7 @@ object Store {
         facts = Col<Idea>(File(dir, "facts.json"), { it.json() }, { Idea.from(it) }) { it.id }
         made = Col<com.jondude.lifeos.make.Made>(File(dir, "made.json"), { it.json() }, { com.jondude.lifeos.make.Made.from(it) }) { it.id }
         com.jondude.lifeos.make.Workshop.init(ctx)
+        com.jondude.lifeos.brain.Memory.init(ctx)
         compassFile = File(dir, "compass.md")
         compass.value = if (compassFile.exists()) compassFile.readText() else ""
     }

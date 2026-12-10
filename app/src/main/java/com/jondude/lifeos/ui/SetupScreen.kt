@@ -160,6 +160,25 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
             Body("You can also set Life OS as your assistant app, so the assistant gesture opens Atlas listening.", Holo.muted, 13)
         }
 
+        Panel("Atlas's memory of your talks") {
+            val mem by com.jondude.lifeos.brain.Memory.notes.collectAsState()
+            var showMem by remember { mutableStateOf(false) }
+            Body("Atlas keeps the last few messages word for word and folds older ones into short notes, so it remembers " +
+                "what you've talked about without slowing down. The notes also go to the vault as Atlas conversation notes.", Holo.text2, 14)
+            Body(if (mem.isBlank()) "No notes yet. They start after a few dozen messages." else "${mem.lines().count { it.isNotBlank() }} lines of notes.", size = 15)
+            if (showMem && mem.isNotBlank()) Body(mem, Holo.text2, 13)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (mem.isNotBlank()) HoloButton(if (showMem) "Hide notes" else "Show notes") { showMem = !showMem }
+                if (mem.isNotBlank()) HoloButton("Forget them", color = Holo.red) { com.jondude.lifeos.brain.Memory.clear() }
+            }
+        }
+
+        Panel("Reach Atlas from anywhere") {
+            Body("Add the Atlas widget from your home screen's widget list. Long-press the Life OS icon for Talk, Idea, Find and Check-in. " +
+                "Add the Ask Atlas tile to Quick Settings. Share anything from another app to Life OS. And reply to Atlas's notifications right from the shade.",
+                Holo.text2, 14)
+        }
+
         Panel("Atlas speaks first") {
             HoloField(briefHour, { briefHour = it.filter(Char::isDigit).take(2) }, "Morning brief hour (0-23)")
             HoloField(checkHour, { checkHour = it.filter(Char::isDigit).take(2) }, "Evening check-in hour (0-23)")

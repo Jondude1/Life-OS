@@ -72,6 +72,7 @@ object Proactive {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .addAction(com.jondude.lifeos.reach.Reply.action(ctx, id))
             .build()
         try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) {}
     }
@@ -91,6 +92,7 @@ class ProactiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             Proactive.notify(ctx, 2, "Atlas check-in",
                 "How did today go? Tell me one thing that gave you energy and one that drained you.", "checkin")
         }
+        com.jondude.lifeos.reach.Widget.refresh(ctx)
         return Result.success()
     }
 }

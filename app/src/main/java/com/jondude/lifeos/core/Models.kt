@@ -90,10 +90,18 @@ data class Msg(
     val role: String,
     val text: String,
     val ts: Long = System.currentTimeMillis(),
+    /** True when Atlas couldn't reach a brain for this turn, so the app can offer to try again. */
+    val failed: Boolean = false,
+    /** Ids of things Atlas made in this turn, shown as chips under the reply. */
+    val made: List<String> = emptyList(),
 ) {
-    fun json() = JSONObject().put("id", id).put("role", role).put("text", text).put("ts", ts)
+    fun json() = JSONObject().put("id", id).put("role", role).put("text", text).put("ts", ts).apply {
+        if (failed) put("failed", true)
+        if (made.isNotEmpty()) put("made", org.json.JSONArray(made))
+    }
     companion object {
-        fun from(o: JSONObject) = Msg(o.optString("id"), o.optString("role"), o.optString("text"), o.optLong("ts"))
+        fun from(o: JSONObject) = Msg(o.optString("id"), o.optString("role"), o.optString("text"), o.optLong("ts"),
+            o.optBoolean("failed"), o.optJSONArray("made")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
     }
 }
 

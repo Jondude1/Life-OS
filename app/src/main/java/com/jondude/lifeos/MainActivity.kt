@@ -155,6 +155,15 @@ class MainActivity : ComponentActivity() {
             }
             i?.getStringExtra("open") == "checkin" -> { tab.intValue = 0; window.decorView.post { ctl.startCheckIn() } }
             i?.getStringExtra("open") == "atlas" -> tab.intValue = 0
+            i?.getStringExtra("open") == "talk" -> { tab.intValue = 0; window.decorView.postDelayed({ ctl.talk() }, 350) }
+            i?.getStringExtra("open") == "chat" -> { tab.intValue = 0; ctl.chatOpen = true }
+            i?.getStringExtra("open") == "search" -> { tab.intValue = 0; ctl.searchOpen = true }
+            i?.getStringExtra("open")?.startsWith("ask:") == true -> {
+                val q = i.getStringExtra("open")!!.removePrefix("ask:")
+                i.removeExtra("open")
+                tab.intValue = 0; ctl.chatOpen = true
+                window.decorView.post { ctl.send(q) }
+            }
             i?.getStringExtra("open")?.startsWith("made:") == true -> Workshop.showing.value = i.getStringExtra("open")!!.removePrefix("made:")
         }
     }
@@ -168,6 +177,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        com.jondude.lifeos.reach.Widget.refresh(this)
         Workshop.foreground = false
         ctl.onPause()
         super.onPause()

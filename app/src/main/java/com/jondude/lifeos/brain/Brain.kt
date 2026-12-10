@@ -12,7 +12,11 @@ import com.jondude.lifeos.core.Prefs
 import com.jondude.lifeos.core.Store
 import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.hub.Tasks
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -28,6 +32,12 @@ object Brain {
     val route = MutableStateFlow("")
     /** A focus that shapes the next turns, e.g. a mock interview for one role. Empty = normal companion. */
     val focus = MutableStateFlow("")
+    /** Atlas's reply as it streams in, before it's finished (Claude and Ollama only; Nexus answers all at once). */
+    val live = MutableStateFlow("")
+    /** What Atlas is doing between rounds, e.g. "Checking your calendar". Empty when idle. */
+    val step = MutableStateFlow("")
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ACTION_START = Regex("(?m)^[ \\t]*[-*`>]*[ \\t]*ACTION")
 
     private const val MAX_ROUNDS = 4
 
@@ -93,6 +103,7 @@ Your replies may be read aloud, so no markdown tables or headings.
             facts.takeLast(20).forEach { append("- ${it.text}\n") }
         }
         append(com.jondude.lifeos.make.Workshop.context())
+        append(Memory.context())
         val f = focus.value
         if (f.isNotBlank()) append("\nCURRENT FOCUS: $f\n")
     }
@@ -100,18 +111,26 @@ Your replies may be read aloud, so no markdown tables or headings.
     /** A turn of conversation from the Atlas screen. Atlas may look things up and act before it answers. */
     suspend fun chat(ctx: Context, userText: String): Reply {
         thinking.value = true
+        live.value = ""
         try {
             Store.addChat(Msg(role = "jon", text = userText))
-            Nexus.log("Jon", userText)
+            bg.launch { Nexus.log("Jon", userText) }
+            step.value = "Gathering context"
             val system = persona() + "\n\n" + Tools.guide() + "\n\n" + context(ctx, userText)
-            val turn = Store.chat.all.takeLast(14).toMutableList()
+            val turn = Store.chat.all.filter { !it.failed }.takeLast(Memory.WINDOW).toMutableList()
             val recs = mutableListOf<ActionRecord>()
             var shown = ""
+            var failed = false
             for (round in 0 until MAX_ROUNDS) {
-                val raw = try { ask(system, turn) } catch (e: Exception) { shown = offline(e); break }
+                step.value = if (round == 0) "Thinking" else "Working it through"
+                live.value = ""
+                val raw = try { ask(system, turn) } catch (e: Exception) { shown = offline(e); failed = true; break }
                 val (text, proposed) = ActionParser.parse(raw)
                 val lookups = proposed.filter { Tools.isSense(it.type) }
-                val acted = proposed.filterNot { Tools.isSense(it.type) }.map { Actions.handle(ctx, it) }
+                val acted = proposed.filterNot { Tools.isSense(it.type) }.map {
+                    step.value = Tools.label(it.type, it.args).take(60)
+                    Actions.handle(ctx, it)
+                }
                 recs += acted
                 shown = text
                 // A make that failed (bad or missing content) goes back to Atlas so it can fix it in the same turn.
@@ -120,6 +139,7 @@ Your replies may be read aloud, so no markdown tables or headings.
                 val parts = mutableListOf<String>()
                 failedMakes.forEach { parts += "[make failed] ${it.label}. Send the make again with the content in the right format." }
                 for (p in lookups) {
+                    step.value = "Checking " + Tools.code(p.type).substringBefore('.').lowercase().replace('_', ' ')
                     val feed = Feed.start(Tools.code(p.type), p.args.optString("query", p.args.optString("question", "")))
                     val r = Sense.run(ctx, p)
                     Feed.finish(feed, if (r.startsWith("That lookup failed")) "fail" else "ok", r.lineSequence().first().take(40))
@@ -131,12 +151,28 @@ Your replies may be read aloud, so no markdown tables or headings.
                     "Now answer Jon. Use more ACTION lines only if you still need to act or look something up.")
             }
             if (shown.isBlank()) shown = if (recs.isNotEmpty()) "Done." else "…"
-            Store.addChat(Msg(role = "atlas", text = shown))
-            Nexus.log("Atlas", shown)
+            val madeIds = recs.mapNotNull { r -> r.undoRef.takeIf { it.startsWith("made:") }?.removePrefix("made:") }.distinct()
+            Store.addChat(Msg(role = "atlas", text = shown, failed = failed, made = madeIds))
+            if (!failed) {
+                bg.launch { Nexus.log("Atlas", shown) }
+                bg.launch { Memory.maybeFold { prompt -> ask(persona(), listOf(Msg(role = "jon", text = prompt)), streamTo = null) } }
+            }
             return Reply(shown, recs)
         } finally {
+            live.value = ""
+            step.value = ""
             thinking.value = false
         }
+    }
+
+    /** Tries a turn again after Atlas couldn't reach a brain: drops the failed reply and asks again. */
+    suspend fun retry(ctx: Context, failedId: String): Reply? {
+        val all = Store.chat.all
+        val i = all.indexOfFirst { it.id == failedId }
+        if (i <= 0) return null
+        val question = all.subList(0, i).lastOrNull { it.role == "jon" } ?: return null
+        Store.chat.replaceAll(all.filterNot { it.id == failedId || it.id == question.id })
+        return chat(ctx, question.text)
     }
 
     /** A one-off job (compass picture, weekly step, note summary). Throws if no brain answers. */
@@ -144,7 +180,7 @@ Your replies may be read aloud, so no markdown tables or headings.
         thinking.value = true
         try {
             val system = persona() + "\n\n" + context(ctx, "")
-            return ask(system, listOf(Msg(role = "jon", text = task))).let { ActionParser.parse(it).first }
+            return ask(system, listOf(Msg(role = "jon", text = task)), streamTo = null).let { ActionParser.parse(it).first }
         } finally {
             thinking.value = false
         }
@@ -154,7 +190,10 @@ Your replies may be read aloud, so no markdown tables or headings.
         if (!configured) "I'm not connected to a brain yet. Open Setup and add Nexus's address (or an Ollama URL or a Claude key), and I'll be able to think with you."
         else "I can't reach my brain right now (${e.message?.take(80)}). Your notes, ideas and career log still save on the phone."
 
-    private suspend fun ask(system: String, history: List<Msg>): String {
+    /** Shows the visible part of a streaming reply: everything before its first ACTION line. */
+    private fun visible(t: String): String = ACTION_START.find(t)?.let { t.substring(0, it.range.first) } ?: t
+
+    private suspend fun ask(system: String, history: List<Msg>, streamTo: MutableStateFlow<String>? = live): String {
         val errors = mutableListOf<String>()
         if (Nexus.atlasConfigured) try {
             val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
@@ -166,9 +205,15 @@ Your replies may be read aloud, so no markdown tables or headings.
         if (Prefs.ollamaUrl.isNotBlank()) try {
             val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
             history.forEach { msgs.put(JSONObject().put("role", if (it.role == "jon") "user" else "assistant").put("content", it.text)) }
-            val r = Http.postJson("${Prefs.ollamaUrl.trimEnd('/')}/api/chat",
-                JSONObject().put("model", Prefs.ollamaModel).put("messages", msgs).put("stream", false), timeoutMs = 120_000)
-            val t = r.optJSONObject("message")?.optString("content").orEmpty().trim()
+            val sb = StringBuilder()
+            Http.stream("${Prefs.ollamaUrl.trimEnd('/')}/api/chat",
+                JSONObject().put("model", Prefs.ollamaModel).put("messages", msgs).put("stream", true), timeoutMs = 120_000) { line ->
+                if (line.isBlank()) return@stream
+                val o = try { JSONObject(line) } catch (_: Exception) { return@stream }
+                sb.append(o.optJSONObject("message")?.optString("content").orEmpty())
+                streamTo?.value = visible(sb.toString())
+            }
+            val t = sb.toString().trim()
             if (t.isNotBlank()) { route.value = "Ollama (${Prefs.ollamaModel})"; return t }
         } catch (e: Exception) { errors += "Ollama: ${e.message?.take(60)}" }
 
@@ -183,12 +228,20 @@ Your replies may be read aloud, so no markdown tables or headings.
                 } else msgs.put(JSONObject().put("role", role).put("content", it.text))
                 lastRole = role
             }
-            val r = Http.postJson("https://api.anthropic.com/v1/messages",
-                JSONObject().put("model", Prefs.claudeModel).put("max_tokens", 8192).put("system", system).put("messages", msgs),
-                mapOf("x-api-key" to Prefs.claudeKey, "anthropic-version" to "2023-06-01"), 90_000)
-            val content = r.optJSONArray("content")
             val sb = StringBuilder()
-            if (content != null) for (i in 0 until content.length()) sb.append(content.getJSONObject(i).optString("text"))
+            Http.stream("https://api.anthropic.com/v1/messages",
+                JSONObject().put("model", Prefs.claudeModel).put("max_tokens", 8192).put("system", system).put("messages", msgs).put("stream", true),
+                mapOf("x-api-key" to Prefs.claudeKey, "anthropic-version" to "2023-06-01"), 120_000) { line ->
+                if (!line.startsWith("data:")) return@stream
+                val o = try { JSONObject(line.removePrefix("data:").trim()) } catch (_: Exception) { return@stream }
+                when (o.optString("type")) {
+                    "content_block_delta" -> {
+                        val d = o.optJSONObject("delta")
+                        if (d?.optString("type") == "text_delta") { sb.append(d.optString("text")); streamTo?.value = visible(sb.toString()) }
+                    }
+                    "error" -> throw Exception(o.optJSONObject("error")?.optString("message") ?: "stream error")
+                }
+            }
             if (sb.isNotBlank()) { route.value = "Claude"; return sb.toString().trim() }
         } catch (e: Exception) { errors += "Claude: ${e.message?.take(60)}" }
 
