@@ -41,6 +41,21 @@ object Finder {
         return (if (from > 0) "…" else "") + cut + (if (from + width < flat.length) "…" else "")
     }
 
+    /** The words inside a made thing's JSON, without its keys and punctuation, for searching and previews. */
+    fun plain(spec: String): String {
+        val out = mutableListOf<String>()
+        fun walk(v: Any?) {
+            when (v) {
+                is org.json.JSONObject -> v.keys().forEach { walk(v.opt(it)) }
+                is org.json.JSONArray -> for (i in 0 until v.length()) walk(v.opt(i))
+                is String -> v.replace(Regex("[#*>|`]+"), " ").replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }?.let { out += it }
+                is Number, is Boolean -> {}
+                else -> {}
+            }
+        }
+        return try { walk(org.json.JSONTokener(spec).nextValue()); out.joinToString(", ") } catch (_: Exception) { spec }
+    }
+
     /** Everything on the phone, as searchable hits. */
     fun everything(extra: List<Hit> = emptyList()): List<Hit> {
         val out = mutableListOf<Hit>()
@@ -48,7 +63,7 @@ object Finder {
         Store.notes.all.forEach { out += Hit("Note", it.title, it.body + "\n" + it.summary, it.updated) }
         Store.ideas.all.forEach { out += Hit("Idea", it.text.take(80), it.text, it.created) }
         Store.facts.all.forEach { out += Hit("Remembered", it.text.take(80), it.text, it.created) }
-        Store.made.all.forEach { out += Hit("Made", it.title, it.title + "\n" + it.summary + "\n" + it.spec.take(20_000), it.updated, open = it.id) }
+        Store.made.all.forEach { out += Hit("Made", it.title, it.summary + "\n" + plain(it.spec.take(20_000)), it.updated, open = it.id) }
         Store.roles.all.forEach { out += Hit("Role", listOf(it.title, it.company).filter { s -> s.isNotBlank() }.joinToString(" · "),
             "${it.title} ${it.company} ${it.status}\n${it.notes}", it.updated) }
         Store.energy.all.forEach { out += Hit("Energy log", it.text.take(80), it.text + " " + it.kind, it.created) }

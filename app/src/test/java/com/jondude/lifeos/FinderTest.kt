@@ -36,4 +36,10 @@ class FinderTest {
         assertTrue(s.contains("roadmap"))
         assertTrue(s.startsWith("…") && s.endsWith("…"))
     }
+
+    @Test fun plainDropsJsonKeysAndPunctuation() {
+        val p = Finder.plain("""{"columns":["Light","Lumens"],"rows":[["LED shop","5,000"]],"notes":"Sample\nrow"}""")
+        listOf("Light", "Lumens", "LED shop", "5,000", "Sample row").forEach { assertTrue(it, p.contains(it)) }
+        assertTrue(!p.contains("columns") && !p.contains("{"))
+    }
 }

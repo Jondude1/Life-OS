@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -104,7 +105,7 @@ fun ConversationView(onBack: () -> Unit, onRetry: (String) -> Unit) {
                 }, color = if (thinking) Holo.cyan else Holo.text3, fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1)
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (shown.isEmpty()) item {
                 Body("Nothing here yet. Ask me anything below, or tap the mic.", Holo.text2, 15, Modifier.padding(16.dp))
