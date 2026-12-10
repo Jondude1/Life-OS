@@ -16,6 +16,7 @@ After=network-online.target
 [Service]
 WorkingDirectory=$here
 Environment=LIFEOS_VAULT=$vault
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ${LIFEOS_TOKEN:+Environment=LIFEOS_TOKEN=$LIFEOS_TOKEN}
 ExecStart=$here/.venv/bin/uvicorn lifeos_server:app --host 0.0.0.0 --port $port
 Restart=always
@@ -27,3 +28,5 @@ systemctl --user daemon-reload
 systemctl --user enable --now lifeos-vault.service
 echo "Life OS vault service running on port $port, vault: $vault"
 echo "If it should start at boot without you logging in: loginctl enable-linger $USER"
+echo "No token needed: your own devices on your tailnet are let in (Tailscale says who owns each device)."
+echo "Home Assistant: open Systems in Life OS and tap Connect; you sign in once and the sign-in stays here on Nexus."

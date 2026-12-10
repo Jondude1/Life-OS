@@ -260,7 +260,7 @@ private fun HabitsBlock() {
     val habits by Store.habits.items.collectAsState()
     val today = Store.today()
     val active = habits.filter { !it.archived }
-    if (active.isEmpty()) { Body("No habits yet. Add one in the Life tab.", Holo.text2, 15); return }
+    if (active.isEmpty()) { Body("No habits yet. Add one on the Life screen.", Holo.text2, 15); return }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         active.forEach { h ->
             val on = today in h.days

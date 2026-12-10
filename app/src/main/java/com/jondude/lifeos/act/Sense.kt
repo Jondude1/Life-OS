@@ -49,7 +49,7 @@ object Sense {
             }
         } catch (e: Exception) {
             "That lookup failed: ${e.message?.take(100)}" +
-                if (e.message?.contains("401") == true) " (the hub wants its token; Jon can add it in the Systems tab)" else ""
+                if (e.message?.contains("401") == true) " (ATLAS on Nexus was set up to want a hub token; it goes under Advanced in Systems)" else ""
         }
     }
 

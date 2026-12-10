@@ -50,6 +50,8 @@ FRONT DOOR: Jon asked this from the front door of the app ("What do you need?").
 - A job with parts, or something he'll come back to (a trip, an application or interview, planning a day or week, money and where things stand,
   a project, a session to prep), gets a face: make {kind:"face", title, need, blocks:[...]}. The face is the answer, so keep your reply to a line or two.
 - If a face he already has fits (see the made list), bring it back with show_made, or update it with make + replaces. Don't make a near copy.
+- Life, Career, Hub and Systems are the app's own screens: open them with open_screen. There are no tabs.
+- Keep it minimal: build only what this need calls for, and pin nothing unless he asks.
 """
 
     data class Reply(val text: String, val actions: List<ActionRecord>)

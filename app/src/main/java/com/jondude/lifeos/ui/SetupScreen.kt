@@ -43,7 +43,7 @@ fun signingSha1(ctx: Context): String = try {
 } catch (_: Exception) { "" }
 
 @Composable
-fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
+fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit, tick: Int = 0) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var host by remember { mutableStateOf(Prefs.nexusHost) }
@@ -81,36 +81,27 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         ScreenHeader("Settings", "Systems")
         var link by remember { mutableStateOf<Boolean?>(null) }
         var house by remember { mutableStateOf<Boolean?>(null) }
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            link = Nexus.atlasConfigured && Nexus.ping()
+        var houseNote by remember { mutableStateOf("") }
+        // Checked on open and again on return from the browser, so a finished sign-in shows at once.
+        androidx.compose.runtime.LaunchedEffect(tick) {
+            link = (Nexus.atlasConfigured && Nexus.ping()) || Nexus.discover()
+            if (link == true) com.jondude.lifeos.act.Home.refresh()
             house = if (com.jondude.lifeos.act.Home.configured) com.jondude.lifeos.act.Home.reachable() else false
         }
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusChip(when (link) { true -> "Nexus online"; false -> "Nexus offline"; null -> "Nexus…" }, link)
-            StatusChip(when (house) { true -> "Home online"; false -> "Home not set up"; null -> "Home…" }, if (house == false) null else house)
+            StatusChip(when (house) { true -> "Home online"; false -> "Home not connected"; null -> "Home…" }, if (house == false) null else house)
             StatusChip(if (CalendarRepo.hasPermission(ctx)) "Calendar on" else "Calendar off", CalendarRepo.hasPermission(ctx))
             StatusChip(if (Prefs.googleTasks) "Google Tasks on" else "Tasks on phone", if (Prefs.googleTasks) true else null)
         }
 
         Panel("Brain and memory · Nexus") {
-            Body("Atlas thinks through Hermes on Nexus and keeps everything in your Obsidian vault. The address is the one ATLAS uses.",
-                Holo.text2, 14)
-            HoloField(host, { host = it }, "Nexus address, e.g. nexus or 100.x.y.z")
-            HoloField(token, { token = it }, "Hub token (from ATLAS)", secret = true)
-            Body(if (showAdvanced) "Hide advanced" else "Advanced: other addresses and models  ›", Holo.cyan, 14,
-                Modifier.clickable { showAdvanced = !showAdvanced }.padding(vertical = 6.dp))
-            if (showAdvanced) {
-                HoloField(atlasUrl, { atlasUrl = it }, "ATLAS server URL (default http://<nexus>:8765)")
-                HoloField(vaultUrl, { vaultUrl = it }, "Vault service URL (default http://<nexus>:8766)")
-                HoloField(ollama, { ollama = it }, "Ollama URL, fallback (e.g. http://nexus:11434)")
-                HoloField(ollamaModel, { ollamaModel = it }, "Ollama model")
-                HoloField(claudeKey, { claudeKey = it }, "Claude API key, last fallback (optional)", secret = true)
-                HoloField(claudeModel, { claudeModel = it }, "Claude model")
-            }
+            Body("Atlas thinks through Hermes on Nexus and keeps everything in your Obsidian vault. Life OS finds Nexus on your " +
+                "tailnet by itself, and Nexus lets in your own devices, so there's nothing to type.", Holo.text2, 14)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HoloButton("Save and test", filled = true) {
+                HoloButton("Test the link", filled = true) {
                     save()
-                    scope.launch { statusLines = listOf("Checking…"); statusLines = Nexus.status() }
+                    scope.launch { statusLines = listOf("Checking…"); Nexus.discover(); statusLines = Nexus.status() }
                 }
                 HoloButton("Sync vault now", color = Holo.cyanDim) { save(); VaultSync.all() }
             }
@@ -126,18 +117,34 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         }
 
         Panel("Home Assistant") {
-            Body("Run the house in plain words. Locks, doors and alarms always wait for your tap. " +
-                "The token comes from your Home Assistant profile page.", Holo.text2, 14)
-            HoloField(haUrl, { haUrl = it }, "Home Assistant address")
-            HoloField(haToken, { haToken = it }, "Long-lived access token", secret = true)
-            HoloButton("Save") { save() }
+            val bridged = Prefs.haBridge && Prefs.haToken.isBlank()
+            if (bridged) {
+                Body("Connected through Nexus. The sign-in stays on Nexus, so this phone holds no token. " +
+                    "Locks, doors and alarms always wait for your tap.", Holo.text2, 14)
+                HoloButton("Disconnect", color = Holo.muted) {
+                    scope.launch { com.jondude.lifeos.act.Home.disconnect(); house = false; houseNote = "Disconnected." }
+                }
+            } else {
+                Body("Run the house in plain words. Locks, doors and alarms always wait for your tap. Connect once: you sign in to " +
+                    "Home Assistant the usual way, and the sign-in stays on Nexus.", Holo.text2, 14)
+                HoloButton("Connect Home Assistant", filled = true, enabled = link == true) {
+                    try {
+                        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(com.jondude.lifeos.act.Home.connectUrl())))
+                        houseNote = "Sign in on the page that opened, then come back here."
+                    } catch (_: Exception) { houseNote = "No browser could open the sign-in page." }
+                }
+                if (link == false) Body("Connecting needs Nexus, which isn't answering right now.", Holo.muted, 13)
+            }
+            if (houseNote.isNotBlank()) Body(houseNote, Holo.text2, 13)
         }
 
         Panel("What Atlas can do") {
             Body("Start anything from Core's front door: say what you need, and Atlas answers, acts, or builds a face for it: a small screen made " +
-                "for that job, wired to your real data, kept in Hub until you let it go.", size = 14)
+                "for that job, wired to your real data, kept in Hub until you let it go. Life, Career, Hub and these Systems open when you name them, " +
+                "and Core shows only the faces you pin.", size = 14)
             Body("Looks up on its own: calendar, tasks, weather, vault, hub reports, open loops, your goals, habits and people, the house, system status.", size = 14)
-            Body("Does on its own (undo in the digest): ideas, notes, career log, memory, journal, top three, goals, habits, people and follow-ups, open apps and sites, " +
+            Body("Does on its own (undo under Activity, in the conversation): ideas, notes, career log, memory, journal, top three, goals, habits, people and follow-ups, open apps and sites, " +
                 "directions, timers, alarms, music, flashlight, reminders, research through Hermes, lights and other home commands.", size = 14)
             Body("Waits for your tap: calendar events, tasks, texts, calls, emails (those only open the app, you press Send), " +
                 "Hermes jobs, and locks, doors or alarms.", Holo.amber, 14)
@@ -190,6 +197,25 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
         GuidePanel()
 
         BackupPanel()
+        Panel("Advanced") {
+            Body(if (showAdvanced) "Hide advanced" else "Other addresses, tokens and fallback models  ›", Holo.cyan, 14,
+                Modifier.clickable { showAdvanced = !showAdvanced }.padding(vertical = 4.dp))
+            if (showAdvanced) {
+                Body("None of these are needed normally. They're here for a different setup.", Holo.muted, 13)
+                HoloField(host, { host = it }, "Nexus address (found on its own; e.g. nexus or 100.x.y.z)")
+                HoloField(token, { token = it }, "Hub token, only if ATLAS on Nexus was set up to want one", secret = true)
+                HoloField(atlasUrl, { atlasUrl = it }, "ATLAS server URL (default http://<nexus>:8765)")
+                HoloField(vaultUrl, { vaultUrl = it }, "Vault service URL (default http://<nexus>:8766)")
+                HoloField(haUrl, { haUrl = it }, "Home Assistant address")
+                HoloField(haToken, { haToken = it }, "Home Assistant token, to go direct instead of through Nexus", secret = true)
+                HoloField(ollama, { ollama = it }, "Ollama URL, fallback (e.g. http://nexus:11434)")
+                HoloField(ollamaModel, { ollamaModel = it }, "Ollama model")
+                HoloField(claudeKey, { claudeKey = it }, "Claude API key, last fallback (optional)", secret = true)
+                HoloField(claudeModel, { claudeModel = it }, "Claude model")
+                HoloButton("Save") { save() }
+            }
+        }
+
         Panel("Updates") {
             Body("Installed: Life OS ${BuildConfig.VERSION_NAME}", size = 15)
             if (updStatus.isNotBlank()) Label(updStatus, Holo.muted)

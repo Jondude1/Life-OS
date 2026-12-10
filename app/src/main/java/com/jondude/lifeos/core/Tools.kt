@@ -19,7 +19,7 @@ object Tools {
     val GREEN = setOf(
         "add_idea", "add_note", "log_energy", "add_role", "set_step", "remember", "vault_note",
         "open", "navigate", "set_timer", "set_alarm", "media", "flashlight", "remind", "research", "home",
-        "make", "show_made", "pin_face", "guide",
+        "make", "show_made", "pin_face", "open_screen", "guide",
         "set_top3", "done_top3", "add_goal", "goal_progress", "add_habit", "check_habit", "journal", "add_win", "open_life", "add_person", "log_contact",
     )
     val AMBER = setOf("add_event", "add_task", "complete_task", "text", "call", "email", "hermes_job")
@@ -56,6 +56,7 @@ object Tools {
         "make" -> "WORKSHOP.BUILD"
         "show_made" -> "WORKSHOP.OPEN"
         "pin_face" -> "FACE.PIN"
+        "open_screen" -> "FACE.OPEN"
         "guide" -> "GUIDE.SET"
         "add_idea" -> "IDEAS.WRITE"
         "add_note" -> "NOTES.WRITE"
@@ -126,6 +127,7 @@ object Tools {
             " ${com.jondude.lifeos.make.Kind.noun(com.jondude.lifeos.make.Specs.kindOf(a.optString("kind"), a))}: ${a.optString("title").ifBlank { a.optString("replaces") }}"
         "show_made" -> "Brought up: ${a.optString("title")}"
         "pin_face" -> (if (a.optBoolean("pinned", true)) "Pinned to Core: " else "Unpinned: ") + a.optString("title")
+        "open_screen" -> "Opened " + com.jondude.lifeos.make.Face.screenTitle(com.jondude.lifeos.make.Face.screenName(a.optString("name")) ?: a.optString("name"))
         "guide" -> if (a.optBoolean("on", true)) "Turned the guided tour on" else "Turned the guided tour off"
         "set_top3" -> "Today's top three: " + (a.optJSONArray("items")?.let { arr -> (0 until arr.length()).joinToString("; ") { arr.optString(it) } } ?: "")
         "done_top3" -> "Ticked off: ${a.optString("item")}"
@@ -183,7 +185,7 @@ goal_progress {goal, milestone, done: true} - tick a milestone; or {goal, status
 add_habit {name, area}; check_habit {name} - tick a habit for today when he says he did it ("went for a run" ticks a running habit)
 journal {mood: 1-5, text} - today's journal line; log his mood when he tells you how the day felt
 add_win {text} - a win for today, big or small; log wins without asking when he mentions one
-open_life {view: "today"|"goals"|"habits"|"journal"|"review"} - bring up that part of the Life tab, e.g. to start the weekly review
+open_life {view: "today"|"goals"|"habits"|"journal"|"review"} - bring up that part of the Life screen, e.g. to start the weekly review
 
 PEOPLE (his job-search network: contacts, mentors, people in roles he's curious about; the best leads usually come from talking to people):
 add_person {name, role, company, how, notes, follow_up: "YYYY-MM-DD" or ""} - someone he mentions wanting to stay in touch with or learn from
@@ -218,7 +220,11 @@ FACES (the app is agent-first: a face is the small app of the moment, built arou
   An action button either asks you something ("ask") or runs one of your own actions ("do", e.g. {"type":"add_task","title":"..."}); amber actions still wait for his tap.
   Keep a face to 3-8 blocks, most useful first. Before making one, check the faces he already has (in the made list): if one fits, bring it back
   with show_made, or change it with make + replaces, instead of making a near copy.
-pin_face {title, pinned: true|false} - keep a face on Core (pin the ones he uses daily, or when he asks)
+pin_face {title, pinned: true|false} - keep a face on Core when he asks (Core shows only what he pinned; don't pin on your own)
+open_screen {name: "life"|"career"|"hub"|"systems", pin: false} - bring up one of the app's own screens, which are faces too:
+  Life (top three, goals, habits, journal, review), Career (energy log, compass, roles, people, this week's step),
+  Hub (calendar, tasks, ideas, notes, everything you've made) and Systems (settings). Core has no tabs; these open when asked.
+  Core is minimal: the question and his pinned faces. Make a face only when the need in front of him calls for one.
 guide {on: true|false} - turn the guided tour of the app on or off when he asks; offer it if he seems unsure how something works
 
 You never buy anything, move money, sign anything or change account settings. Say so if asked.

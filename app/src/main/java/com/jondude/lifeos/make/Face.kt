@@ -23,7 +23,11 @@ data class FaceSpec(val need: String, val blocks: List<FaceBlock>, val pinned: B
     fun json(): JSONObject = JSONObject().put("need", need).put("pinned", pinned).put("accent", accent)
         .put("blocks", JSONArray().apply { blocks.forEach { put(it.json()) } })
 
+    /** The app screen this face opens (Life, Career, Hub or Systems), when it is one. */
+    val screen: String? get() = blocks.singleOrNull()?.takeIf { it.type == "screen" }?.args?.optString("name")
+
     fun summary(): String {
+        screen?.let { return "${Face.screenTitle(it)} screen" }
         val live = blocks.count { it.live }
         return "${blocks.size} block${if (blocks.size == 1) "" else "s"}" + if (live > 0) " · $live live" else ""
     }
@@ -34,7 +38,49 @@ object Face {
     val LIVE = setOf("top3", "habits", "goals", "people", "roles", "calendar", "tasks", "compass", "ideas", "journal", "step", "made")
     /** Blocks that keep what Jon (or Atlas) puts in them, inside the face. */
     val HELD = setOf("text", "numbers", "checklist", "scratch", "actions")
-    val TYPES = LIVE + HELD
+    val TYPES = LIVE + HELD + "screen"
+
+    /**
+     * The app's own screens, as faces: Life, Career, Hub and Systems. Made the first time Jon asks for one,
+     * pinned only when he pins it, so the front door shows nothing he didn't choose.
+     */
+    val SCREENS = listOf("life", "career", "hub", "systems")
+    private val SCREEN_ALIASES = mapOf(
+        "life" to listOf("life", "life os", "goals and habits", "my life"),
+        "career" to listOf("career", "career coach", "coach", "jobs", "job search", "compass"),
+        "hub" to listOf("hub", "daily hub", "hub today", "made", "library", "my faces", "all faces", "ideas and notes"),
+        "systems" to listOf("systems", "system", "settings", "setup", "preferences", "options"),
+    )
+
+    fun screenName(raw: String): String? {
+        val k = raw.trim().lowercase().replace('_', ' ').replace('-', ' ')
+        SCREEN_ALIASES.forEach { (n, words) -> if (k in words) return n }
+        return null
+    }
+
+    fun screenTitle(name: String) = when (name) { "life" -> "Life"; "career" -> "Career"; "hub" -> "Hub"; "systems" -> "Systems"; else -> name.replaceFirstChar { it.uppercase() } }
+
+    fun screenNeed(name: String) = when (name) {
+        "life" -> "Goals, habits, today's top three, the journal and the weekly review"
+        "career" -> "Career coach: the energy log, the compass, roles, people and this week's step"
+        "hub" -> "The daily hub: calendar and tasks, ideas, notes, and everything Atlas has made"
+        else -> "Systems: links to Nexus and the house, voice, the guided tour, backup and updates"
+    }
+
+    fun screenSpec(name: String): JSONObject = JSONObject().put("need", screenNeed(name))
+        .put("blocks", JSONArray().put(JSONObject().put("type", "screen").put("name", name)))
+
+    /**
+     * "Open Career", "settings", "show me the hub": the name of one of the app's screens, or null.
+     * Only a short command counts, so "open a career chat about pay" still goes to Atlas.
+     */
+    fun screenCommand(text: String): String? {
+        val t = text.trim().trimEnd('.', '!', '?').lowercase()
+            .replace(Regex("^(?:please\\s+)?(?:open|show(?: me)?|go to|take me to|bring up|pull up|switch to|back to)\\s+"), "")
+            .replace(Regex("^(?:the|my)\\s+"), "")
+            .replace(Regex("\\s+(?:screen|tab|page|face|board)$"), "").trim()
+        return screenName(t)
+    }
 
     private val TYPE_ALIASES = mapOf(
         "text" to listOf("text", "markdown", "heading", "paragraph", "intro", "info", "summary", "callout", "md"),
@@ -42,6 +88,7 @@ object Face {
         "checklist" to listOf("checklist", "todo", "todos", "to_do", "steps", "plan", "list", "tasks_local", "packing"),
         "scratch" to listOf("scratch", "scratchpad", "notes", "note", "pad", "jot", "freeform", "textarea"),
         "actions" to listOf("actions", "buttons", "quick_actions", "shortcuts", "do"),
+        "screen" to listOf("screen", "app_screen", "builtin", "built_in"),
         "top3" to listOf("top3", "top_three", "big3", "big_three", "priorities"),
         "habits" to listOf("habits", "habit"),
         "goals" to listOf("goals", "goal"),
@@ -77,6 +124,8 @@ object Face {
             if (blocks.size >= 16) break
         }
         if (blocks.isEmpty()) throw SpecError("a face needs at least one block")
+        // A screen face is the app screen itself: the whole face, nothing stacked around it.
+        blocks.firstOrNull { it.type == "screen" }?.let { sc -> blocks.clear(); blocks += sc }
         val need = (o.optString("need").ifBlank { o.optString("purpose") }).trim().take(300)
         return FaceSpec(need, blocks, o.optBoolean("pinned", false), o.optString("accent"))
     }
@@ -117,6 +166,7 @@ object Face {
                         .put("due", it?.optString("due").orEmpty().take(10)))
                 }
             })
+            "screen" -> a.put("name", screenName(b.optString("name").ifBlank { b.optString("screen") }.ifBlank { title }) ?: return null)
             "scratch" -> a.put("text", b.optString("text").take(8000)).put("hint", b.optString("hint").take(80))
             "actions" -> a.put("items", JSONArray().apply {
                 items(b).forEach { (it, s) ->
@@ -198,7 +248,7 @@ object Face {
     fun markdown(title: String, f: FaceSpec): String = buildString {
         if (f.need.isNotBlank()) append("> ${f.need}\n\n")
         f.blocks.forEach { b ->
-            val head = b.title.ifBlank { if (b.live) liveName(b.type) else "" }
+            val head = b.title.ifBlank { if (b.live) liveName(b.type) else "" }.takeIf { b.type != "screen" }.orEmpty()
             if (head.isNotBlank()) append("## $head\n\n")
             when (b.type) {
                 "text" -> append(b.args.optString("text")).append("\n\n")
@@ -210,6 +260,7 @@ object Face {
                         it.optString("note").let { n -> if (n.isNotBlank()) " — $n" else "" } + "\n") } }; append("\n") }
                 "scratch" -> append(b.args.optString("text").ifBlank { "_Empty._" }).append("\n\n")
                 "actions" -> { b.args.optJSONArray("items")?.let { arr -> append((0 until arr.length()).joinToString(" · ") { arr.optJSONObject(it).optString("label") }) }; append("\n\n") }
+                "screen" -> append("_Opens the ${screenTitle(b.args.optString("name"))} screen in Life OS._\n\n")
                 else -> append("_Live: shows ${liveName(b.type).lowercase()} from Life OS when opened._\n\n")
             }
         }

@@ -62,7 +62,7 @@ fun areaColor(a: String): Color = when (a) {
     "Family" -> Color(0xFFFF6482); "Money" -> Holo.yellow; "Learning" -> Color(0xFF64D2FF); else -> Color(0xFFAC8E68)
 }
 
-/** The Life tab: the parts most "Life OS" systems share, in one place, with Atlas able to work in all of them. */
+/** The Life screen: the parts most "Life OS" systems share, in one place, with Atlas able to work in all of them. */
 @Composable
 fun LifeScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
     var view by remember { mutableIntStateOf(0) }

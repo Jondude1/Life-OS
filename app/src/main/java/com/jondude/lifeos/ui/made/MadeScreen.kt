@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -79,8 +81,25 @@ fun MadeScreen(id: String, onClose: () -> Unit, onAsk: (String) -> Unit, gl: Boo
     val ask: (String) -> Unit = { q ->
         onAsk("About the ${Kind.noun(m.kind)} \"${m.title}\" you made (it's open on my screen): $q")
     }
+    val screen = remember(m.spec) { if (m.kind == Kind.FACE) runCatching { com.jondude.lifeos.make.Face.spec(m.specJson).screen }.getOrNull() else null }
     Box(Modifier.fillMaxSize().background(Holo.ground)) {
-        if (m.kind == Kind.MODEL) {
+        if (screen != null) {
+            // One of the app's own screens, worn as a face: a slim bar to close or pin it, then the screen itself.
+            val draw = com.jondude.lifeos.ui.LocalScreens.current
+            val pinned = remember(m.spec) { com.jondude.lifeos.make.Face.pinned(m.specJson) }
+            val tablet = com.jondude.lifeos.ui.form() == com.jondude.lifeos.ui.Form.TABLET
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassIcon(Icons.Filled.Close, "Close") { onClose() }
+                    Spacer(Modifier.weight(1f))
+                    Pill(if (pinned) "Pinned to Core" else "Pin to Core", if (pinned) Holo.cyan else Holo.text2,
+                        Modifier.pressable { com.jondude.lifeos.make.FaceOps.pin(m, !pinned) }, dot = pinned)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Box(if (tablet) Modifier.fillMaxHeight().widthIn(max = 860.dp) else Modifier.fillMaxSize()) { draw(screen, onClose) }
+                }
+            }
+        } else if (m.kind == Kind.MODEL) {
             ModelView(m, gl, header = { MadeHeader(m, onClose, overlay = true) { asking = !asking } }, askBar = {
                 AnimatedVisibility(asking, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { AskBar(m, ask) }
             })

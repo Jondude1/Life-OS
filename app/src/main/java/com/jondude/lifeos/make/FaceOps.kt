@@ -24,8 +24,26 @@ object FaceOps {
             ?: Workshop.find(q)
     }
 
-    /** "Bring back the one from the interview prep": opens it on the phone without a round trip to the brain. */
-    fun recall(text: String): Made? = Face.recallQuery(text)?.let { find(it) }
+    /**
+     * What the front door can open on the phone, with no round trip to the brain: one of the app's screens
+     * ("open Career", "settings"), a face by its exact name ("trip board"), or "bring back the one from the interview prep".
+     */
+    fun recall(text: String): Made? {
+        Face.screenCommand(text)?.let { return screen(it) }
+        val bare = text.trim().trimEnd('.', '!', '?').replace(Regex("^(?:please\\s+)?(?:open|show(?: me)?|bring back|bring up|pull up)\\s+(?:the\\s+|my\\s+)?", RegexOption.IGNORE_CASE), "")
+        all().firstOrNull { it.title.equals(bare, ignoreCase = true) }?.let { return it }
+        return Face.recallQuery(text)?.let { find(it) }
+    }
+
+    /** The face for one of the app's screens, made the first time it's needed. */
+    fun screen(name: String): Made? {
+        if (name !in Face.SCREENS) return null
+        all().firstOrNull { runCatching { Face.spec(it.specJson).screen }.getOrNull() == name }?.let { return it }
+        return try { Workshop.make(Kind.FACE, Face.screenTitle(name), Face.screenSpec(name), source = "app").first } catch (_: SpecError) { null }
+    }
+
+    /** Brings one of the app's screens up over the front door. */
+    fun openScreen(name: String) { screen(name)?.let { Workshop.showing.value = it.id } }
 
     fun save(m: Made, spec: JSONObject) {
         val updated = m.copy(spec = spec.toString())

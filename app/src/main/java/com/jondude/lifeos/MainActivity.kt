@@ -19,9 +19,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
@@ -61,8 +58,6 @@ import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.ui.BootCheck
 import com.jondude.lifeos.ui.BootSequence
 import com.jondude.lifeos.ui.HudBackground
-import com.jondude.lifeos.ui.TabBar
-import com.jondude.lifeos.ui.TabGlyph
 import com.jondude.lifeos.hub.Tasks
 import com.jondude.lifeos.ui.AtlasControl
 import com.jondude.lifeos.ui.AtlasScreen
@@ -87,7 +82,6 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var ctl: AtlasControl
-    private val tab = mutableIntStateOf(0)
     /** Bumped on resume and after permissions, so screens re-read the calendar. */
     private val tick = mutableIntStateOf(0)
 
@@ -151,24 +145,28 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    /** Back to the front door: closes whatever face is open over it. */
+    private fun home() { Workshop.showing.value = null }
+
     private fun handle(i: Intent?) {
         when {
             i?.action == Intent.ACTION_ASSIST || i?.action == Intent.ACTION_VOICE_COMMAND -> {
-                tab.intValue = 0
+                home()
                 window.decorView.post { ctl.talk() }
             }
-            i?.getStringExtra("open") == "checkin" -> { tab.intValue = 0; window.decorView.post { ctl.startCheckIn() } }
-            i?.getStringExtra("open") == "atlas" -> tab.intValue = 0
-            i?.getStringExtra("open") == "talk" -> { tab.intValue = 0; window.decorView.postDelayed({ ctl.talk() }, 350) }
-            i?.getStringExtra("open") == "chat" -> { tab.intValue = 0; ctl.chatOpen = true }
-            i?.getStringExtra("open") == "search" -> { tab.intValue = 0; ctl.searchOpen = true }
+            i?.getStringExtra("open") == "checkin" -> { home(); window.decorView.post { ctl.startCheckIn() } }
+            i?.getStringExtra("open") == "atlas" -> home()
+            i?.getStringExtra("open") == "talk" -> { home(); window.decorView.postDelayed({ ctl.talk() }, 350) }
+            i?.getStringExtra("open") == "chat" -> { home(); ctl.chatOpen = true }
+            i?.getStringExtra("open") == "search" -> { home(); ctl.searchOpen = true }
             i?.getStringExtra("open")?.startsWith("ask:") == true -> {
                 val q = i.getStringExtra("open")!!.removePrefix("ask:")
                 i.removeExtra("open")
-                tab.intValue = 0; ctl.chatOpen = true
+                home(); ctl.chatOpen = true
                 window.decorView.post { ctl.send(q) }
             }
             i?.getStringExtra("open") == "review" -> LifeOps.openView.value = "review"
+            i?.getStringExtra("open")?.startsWith("screen:") == true -> com.jondude.lifeos.ui.Nav.open(i.getStringExtra("open")!!.removePrefix("screen:"))
             i?.getStringExtra("open")?.startsWith("life") == true ->
                 LifeOps.openView.value = i.getStringExtra("open")!!.substringAfter(":", "today").ifBlank { "today" }
             i?.getStringExtra("open")?.startsWith("made:") == true -> Workshop.showing.value = i.getStringExtra("open")!!.removePrefix("made:")
@@ -190,20 +188,19 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Root() {
         val upd by Updater.available.collectAsState()
         val progress by Updater.progress.collectAsState()
         var booted by remember { mutableStateOf(bootShown) }
-        val imeOpen = WindowInsets.isImeVisible
         val showing by Workshop.showing.collectAsState()
         var lastShown by remember { mutableStateOf<String?>(null) }
         if (showing != null) lastShown = showing
+        // "Open Today" from a face, the evening notification or Atlas: the Life screen comes up as a face.
         val lifeRequest by LifeOps.openView.collectAsState()
-        androidx.compose.runtime.LaunchedEffect(lifeRequest) { if (lifeRequest != null) tab.intValue = 1 }
-        val tabRequest by com.jondude.lifeos.ui.Nav.tab.collectAsState()
-        androidx.compose.runtime.LaunchedEffect(tabRequest) { tabRequest?.let { tab.intValue = it; com.jondude.lifeos.ui.Nav.tab.value = null } }
+        androidx.compose.runtime.LaunchedEffect(lifeRequest) { if (lifeRequest != null) com.jondude.lifeos.ui.Nav.open("life") }
+        val screens: @Composable (String, () -> Unit) -> Unit = { name, close -> ScreenFor(name, close) }
+        androidx.compose.runtime.CompositionLocalProvider(com.jondude.lifeos.ui.LocalScreens provides screens) {
         Box(Modifier.fillMaxSize()) {
             HudBackground()
             AnimatedContent(booted, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(350)) }, label = "boot") { ready ->
@@ -242,24 +239,13 @@ class MainActivity : ComponentActivity() {
                         if (progress >= 0f) LinearProgressIndicator(progress = { progress },
                             modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(), color = Holo.green, trackColor = Holo.fill)
                         val formNow = com.jondude.lifeos.ui.form()
-                        val wideNow = com.jondude.lifeos.ui.wide()
                         com.jondude.lifeos.ui.FormFactor.current = formNow
-                        com.jondude.lifeos.ui.FormFactor.currentWide = wideNow
-                        val tabs = listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
-                            "Systems" to TabGlyph.GEAR)
-                        if (formNow == com.jondude.lifeos.ui.Form.TABLET) {
-                            // Tablet: tabs in a rail down the side, and each screen kept to a readable width.
-                            Row(Modifier.weight(1f)) {
-                                com.jondude.lifeos.ui.TabRail(tabs, tab.intValue) { tab.intValue = it }
-                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                                    Box(Modifier.fillMaxHeight().widthIn(max = if (tab.intValue == 0) 1180.dp else 860.dp)) {
-                                        TabContent()
-                                    }
-                                }
+                        com.jondude.lifeos.ui.FormFactor.currentWide = com.jondude.lifeos.ui.wide()
+                        // No tabs: the front door is the app, and everything else opens over it as a face.
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            Box(if (formNow == com.jondude.lifeos.ui.Form.TABLET) Modifier.fillMaxHeight().widthIn(max = 760.dp) else Modifier.fillMaxSize()) {
+                                AtlasScreen(ctl, tick.intValue)
                             }
-                        } else {
-                            Box(Modifier.weight(1f)) { TabContent() }
-                            if (!imeOpen) TabBar(tabs, tab.intValue) { tab.intValue = it }
                         }
                     }
                 }
@@ -270,28 +256,24 @@ class MainActivity : ComponentActivity() {
                 lastShown?.let { id ->
                     Box(Modifier.fillMaxSize().background(Holo.ground)) {
                         MadeScreen(id, onClose = { Workshop.showing.value = null }, onAsk = { ctl.send(it) },
-                            onTalk = { Workshop.showing.value = null; tab.intValue = 0; ctl.chatOpen = true; ctl.send(it) })
+                            onTalk = { home(); ctl.chatOpen = true; ctl.send(it) })
                     }
                 }
             }
             BackHandler(showing != null) { Workshop.showing.value = null }
         }
+        }
     }
 
+    /** The app's own screens, drawn inside the face that wears them. */
     @Composable
-    private fun TabContent() {
-        AnimatedContent(tab.intValue, transitionSpec = {
-                                (fadeIn(tween(260, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.985f))
-                                    .togetherWith(fadeOut(tween(140)))
-                            }, label = "tabs") { t ->
-                                when (t) {
-                                    0 -> AtlasScreen(ctl, tick.intValue)
-                                    1 -> LifeScreen(ctl) { tab.intValue = 0 }
-                                    2 -> CareerScreen(ctl) { tab.intValue = 0 }
-                                    3 -> HubScreen(ctl, tick.intValue) { askPermissions() }
-                                    else -> SetupScreen({ connectGoogle() }, { askPermissions() })
-                                }
-                            }
+    private fun ScreenFor(name: String, close: () -> Unit) {
+        when (name) {
+            "life" -> LifeScreen(ctl, close)
+            "career" -> CareerScreen(ctl, close)
+            "hub" -> HubScreen(ctl, tick.intValue) { askPermissions() }
+            else -> SetupScreen({ connectGoogle() }, { askPermissions() }, tick.intValue)
+        }
     }
 
     companion object {

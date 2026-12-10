@@ -47,6 +47,11 @@ import java.util.Locale
 @Composable
 fun HubScreen(ctl: AtlasControl, tick: Int, askCalendar: () -> Unit) {
     var sub by remember { mutableIntStateOf(0) }
+    val asked by Nav.hubView.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(asked) {
+        when (asked) { "today" -> sub = 0; "ideas" -> sub = 1; "notes" -> sub = 2; "made" -> sub = 3 }
+        if (asked != null) Nav.hubView.value = null
+    }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             ScreenHeader("Daily hub", "Hub")

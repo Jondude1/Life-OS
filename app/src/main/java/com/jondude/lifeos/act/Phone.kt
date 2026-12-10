@@ -141,7 +141,7 @@ object Phone {
     /** Opens Messages with the text filled in. Jon presses Send. */
     fun composeText(ctx: Context, to: String, message: String): String {
         val c = findContact(ctx, to) ?: return "I couldn't find a number for $to" +
-            if (!has(ctx, Manifest.permission.READ_CONTACTS)) " (contacts aren't allowed yet; Systems tab)" else ""
+            if (!has(ctx, Manifest.permission.READ_CONTACTS)) " (contacts aren't allowed yet; Systems)" else ""
         val ok = launch(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(c.second))).putExtra("sms_body", message))
         return if (ok) "Messages is open with the text to ${c.first}; press Send" else "Couldn't open Messages"
     }

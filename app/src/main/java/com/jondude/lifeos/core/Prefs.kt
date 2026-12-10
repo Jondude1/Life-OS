@@ -21,9 +21,15 @@ object Prefs {
 
     /** Nexus on Tailscale. Defaults to the same tailnet address ATLAS already uses, so nothing has to be typed. */
     var nexusHost: String get() = s("nexusHost").ifBlank { DEFAULT_NEXUS }; set(v) = put("nexusHost", v)
-    /** Home Assistant on the tailnet, and a long-lived token made in its profile page. */
+    /** Home Assistant on the tailnet. A long-lived token is optional: normally Nexus holds the sign-in. */
     var haUrlRaw: String get() = s("haUrl").ifBlank { DEFAULT_HA }; set(v) = put("haUrl", v)
     var haToken: String get() = s("haToken"); set(v) = put("haToken", v)
+    /** Whether Nexus holds a Home Assistant sign-in, so the house works with no token on the phone. */
+    var haBridge: Boolean
+        get() = sp.getBoolean("haBridge", false)
+        set(v) = sp.edit().putBoolean("haBridge", v).apply()
+    /** True once Jon typed a Nexus address himself; until then the app looks for Nexus on its own. */
+    val nexusHostTyped: Boolean get() = s("nexusHost").isNotBlank()
     val haUrl: String get() = haUrlRaw.trimEnd('/')
     var atlasUrlOverride: String get() = s("atlasUrl"); set(v) = put("atlasUrl", v)
     var vaultUrlOverride: String get() = s("vaultUrl"); set(v) = put("vaultUrl", v)

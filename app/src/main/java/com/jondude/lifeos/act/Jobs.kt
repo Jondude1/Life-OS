@@ -37,7 +37,7 @@ object Jobs {
      */
     fun make(ctx: Context, kind: String, title: String, request: String, replaces: String = "") {
         if (!Nexus.atlasConfigured) {
-            Store.addChat(Msg(role = "atlas", text = "I can't reach Hermes to build that: Nexus isn't set up in the Systems tab."))
+            Store.addChat(Msg(role = "atlas", text = "I can't reach Hermes to build that: Nexus isn't set up in Systems."))
             return
         }
         val app = ctx.applicationContext
@@ -64,7 +64,7 @@ object Jobs {
             } catch (e: Exception) {
                 Feed.finish(feed, "fail", e.message?.take(40).orEmpty())
                 "I couldn't build \"$name\": ${e.message?.take(120)}." +
-                    if (e.message?.contains("401") == true) " The hub wants its token: add it in the Systems tab." else ""
+                    if (e.message?.contains("401") == true) " ATLAS on Nexus was set up to want a hub token; it goes under Advanced in Systems." else ""
             } finally { running.value-- }
             Store.addChat(Msg(role = "atlas", text = msg))
             Nexus.log("Atlas", msg)
@@ -102,7 +102,7 @@ object Jobs {
 
     private fun run(ctx: Context, kind: String, what: String, prompt: String) {
         if (!Nexus.atlasConfigured) {
-            Store.addChat(Msg(role = "atlas", text = "I can't reach Hermes: Nexus isn't set up in the Systems tab."))
+            Store.addChat(Msg(role = "atlas", text = "I can't reach Hermes: Nexus isn't set up in Systems."))
             return
         }
         val app = ctx.applicationContext
@@ -114,7 +114,7 @@ object Jobs {
             } catch (e: Exception) {
                 Feed.finish(feed, "fail", e.message?.take(40).orEmpty())
                 "Hermes couldn't finish that (${e.message?.take(80)})." +
-                    if (e.message?.contains("401") == true) " The hub wants its token: add it in the Systems tab." else ""
+                    if (e.message?.contains("401") == true) " ATLAS on Nexus was set up to want a hub token; it goes under Advanced in Systems." else ""
             } finally { running.value-- }
             val msg = "$kind on \"${what.take(60)}\": $text"
             Store.addChat(Msg(role = "atlas", text = msg))

@@ -93,7 +93,7 @@ private fun tryStep(ctl: AtlasControl, step: GuideStep) {
             val m = FaceOps.find(need)?.takeIf { it.kind == com.jondude.lifeos.make.Kind.FACE } ?: FaceOps.buildLocal(need)
             if (m != null) Workshop.showing.value = m.id
         }
-        t.startsWith("tab:") -> Nav.tab.value = t.removePrefix("tab:").toIntOrNull() ?: 0
+        t.startsWith("open:") -> Nav.open(t.removePrefix("open:"))
         t.startsWith("life:") -> LifeOps.openView.value = t.removePrefix("life:")
         t == "checkin" -> { ctl.chatOpen = true; ctl.startCheckIn() }
         t == "talk" -> ctl.talk()

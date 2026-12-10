@@ -76,7 +76,7 @@ private fun dayLabel(ts: Long): String {
  * light formatting, stream in as they're written, show what they made, and can be copied or retried.
  */
 @Composable
-fun ConversationView(onBack: () -> Unit, onRetry: (String) -> Unit) {
+fun ConversationView(onBack: () -> Unit, onRetry: (String) -> Unit, onActivity: (() -> Unit)? = null) {
     val chat by Store.chat.items.collectAsState()
     val thinking by Brain.thinking.collectAsState()
     val live by Brain.live.collectAsState()
@@ -104,6 +104,10 @@ fun ConversationView(onBack: () -> Unit, onRetry: (String) -> Unit) {
                     else -> "Long-press a message to copy it"
                 }, color = if (thinking) Holo.cyan else Holo.text3, fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1)
             }
+            // What Atlas did, step by step, and today's list with undo.
+            if (onActivity != null) Text("Activity", color = Holo.text2, fontFamily = Holo.sans, fontSize = 14.sp,
+                modifier = Modifier.pressable { onActivity() }.background(Holo.glass, Holo.capsule).border(1.dp, Holo.stroke, Holo.capsule)
+                    .padding(horizontal = 14.dp, vertical = 8.dp))
         }
         Hairline()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),

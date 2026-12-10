@@ -175,4 +175,45 @@ class FaceTest {
         assertTrue(Guide.context(true, Guide.STEPS[1]).contains(Guide.STEPS[1].title))
         assertTrue(Guide.context(true, null).contains("finished"))
     }
+
+    // ---------- The app's own screens, worn as faces ----------
+
+    @Test fun screensAreFacesOfOneBlock() {
+        for (n in Face.SCREENS) {
+            val f = Face.spec(Face.screenSpec(n))
+            assertEquals(n, f.screen)
+            assertEquals("${Face.screenTitle(n)} screen", f.summary())
+            assertFalse(f.pinned)                     // made when asked, pinned only when Jon pins it
+            assertTrue(Specs.normalize(Kind.FACE, Face.screenSpec(n)).toString().contains("\"screen\""))
+        }
+        // A screen block takes the whole face: anything stacked around it is dropped.
+        val mixed = Face.spec(JSONObject("""{"blocks":[{"type":"top3"},{"type":"screen","name":"settings"},{"type":"habits"}]}"""))
+        assertEquals("systems", mixed.screen)
+        assertEquals(1, mixed.blocks.size)
+        // An unknown screen isn't a block at all.
+        try { Face.spec(JSONObject("""{"blocks":[{"type":"screen","name":"garage"}]}""")); throw AssertionError("expected SpecError") } catch (_: SpecError) {}
+        assertNull(Face.spec(sample).screen)
+        assertTrue(Face.markdown("Life", Face.spec(Face.screenSpec("life"))).contains("Opens the Life screen"))
+    }
+
+    @Test fun namingAScreenOpensIt() {
+        assertEquals("life", Face.screenCommand("Life"))
+        assertEquals("career", Face.screenCommand("open career"))
+        assertEquals("career", Face.screenCommand("show me the career coach"))
+        assertEquals("hub", Face.screenCommand("Go to the hub."))
+        assertEquals("systems", Face.screenCommand("settings"))
+        assertEquals("systems", Face.screenCommand("open systems screen"))
+        assertEquals("hub", Face.screenCommand("all faces"))
+        // Anything longer is a need for Atlas, not a screen.
+        assertNull(Face.screenCommand("open a career chat about pay"))
+        assertNull(Face.screenCommand("how's my life going"))
+        assertNull(Face.screenCommand("open the garage"))
+        assertNull(Face.screenCommand(""))
+    }
+
+    @Test fun tourStepsOpenScreensNotTabs() {
+        assertTrue(Guide.STEPS.none { it.tryIt.startsWith("tab:") })
+        Guide.STEPS.filter { it.tryIt.startsWith("open:") }.forEach { assertNotNull(Face.screenName(it.tryIt.removePrefix("open:"))) }
+        assertTrue(Guide.STEPS.none { "Life tab" in it.body || "on Core as you go" in it.body })
+    }
 }

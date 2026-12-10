@@ -46,21 +46,21 @@ import com.jondude.lifeos.ui.HubScreen
 import com.jondude.lifeos.ui.HudBackground
 import com.jondude.lifeos.ui.LifeTheme
 import com.jondude.lifeos.ui.SetupScreen
-import com.jondude.lifeos.ui.TabBar
-import com.jondude.lifeos.ui.TabGlyph
 import com.jondude.lifeos.make.Workshop
 import com.jondude.lifeos.ui.made.MadeLibrary
 import com.jondude.lifeos.ui.made.MadeScreen
 import org.json.JSONObject
 import com.jondude.lifeos.make.Face
 import com.jondude.lifeos.make.Kind
-import com.jondude.lifeos.ui.TabRail
 import com.jondude.lifeos.core.GuideState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import org.junit.Before
+import androidx.compose.runtime.CompositionLocalProvider
+import com.jondude.lifeos.ui.LocalScreens
+import com.jondude.lifeos.make.FaceOps
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -188,26 +188,42 @@ class ScreenshotTest {
         rule.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
+    /** The app's screens, as MainActivity provides them, so a screen face draws the real screen. */
     @Composable
-    private fun WithTabs(selected: Int, content: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) { content() }
-            TabBar(listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
-                "Systems" to TabGlyph.GEAR),
-                selected) {}
+    private fun Screens(ctl: AtlasControl, content: @Composable () -> Unit) {
+        val screens: @Composable (String, () -> Unit) -> Unit = { n, close ->
+            when (n) {
+                "life" -> LifeScreen(ctl, close)
+                "career" -> CareerScreen(ctl, close)
+                "hub" -> HubScreen(ctl, 0) {}
+                else -> SetupScreen({}, {})
+            }
         }
+        CompositionLocalProvider(LocalScreens provides screens) { content() }
+    }
+
+    /** One of the app's screens, opened the way Jon opens it: as a face over the front door. */
+    private fun screenShot(name: String, screen: String) {
+        val ctl = AtlasControl(rule.activity)
+        val id = FaceOps.screen(screen)!!.id
+        shot(name) { Screens(ctl) { MadeScreen(id, {}, {}, gl = false) } }
+    }
+
+    private fun pinScreen(name: String) {
+        val m = FaceOps.screen(name)!!
+        Workshop.update(m.copy(spec = Face.setPinned(m.specJson, true).toString()))
     }
 
     @Test fun core() {
         val ctl = AtlasControl(rule.activity)
-        shot("1-core") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+        shot("1-core") { AtlasScreen(ctl, 0) }
     }
 
     /** The whole Core screen on a tall canvas, to see everything below the fold. */
     @Test @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
     fun coreFull() {
         val ctl = AtlasControl(rule.activity)
-        shot("1b-core-full") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+        shot("1b-core-full") { AtlasScreen(ctl, 0) }
     }
 
     @Test fun lifeToday() { LifeOps.openView.value = "today"; lifeShot("8-life-today") }
@@ -224,40 +240,26 @@ class ScreenshotTest {
         LifeOps.openView.value = "review"; lifeShot("8e-life-review")
     }
 
-    private fun lifeShot(name: String) {
-        val ctl = AtlasControl(rule.activity)
-        shot(name) { WithTabs(1) { LifeScreen(ctl) {} } }
-    }
+    private fun lifeShot(name: String) = screenShot(name, "life")
 
     @Test @Config(qualifiers = "w393dp-h1700dp-xxhdpi")
-    fun careerFull() {
-        val ctl = AtlasControl(rule.activity)
-        shot("2b-career-full") { WithTabs(2) { CareerScreen(ctl) {} } }
-    }
+    fun careerFull() = screenShot("2b-career-full", "career")
 
     @Test @Config(qualifiers = "w393dp-h2700dp-xxhdpi")
-    fun systemsFull() { shot("4b-systems-full") { WithTabs(4) { SetupScreen({}, {}) } } }
+    fun systemsFull() = screenShot("4b-systems-full", "systems")
 
-    @Test fun career() {
-        val ctl = AtlasControl(rule.activity)
-        shot("2-career") { WithTabs(2) { CareerScreen(ctl) {} } }
-    }
+    @Test fun career() = screenShot("2-career", "career")
 
-    @Test fun hub() {
-        val ctl = AtlasControl(rule.activity)
-        shot("3-hub") { WithTabs(3) { HubScreen(ctl, 0) {} } }
-    }
+    @Test fun hub() = screenShot("3-hub", "hub")
 
-    @Test fun systems() {
-        shot("4-systems") { WithTabs(4) { SetupScreen({}, {}) } }
-    }
+    @Test fun systems() = screenShot("4-systems", "systems")
 
     @Test fun madeSheet() { shot("5-made-sheet") { MadeScreen(made["sheet"]!!, {}, {}, gl = false) } }
     @Test fun madeChart() { shot("5b-made-chart") { MadeScreen(made["chart"]!!, {}, {}, gl = false) } }
     @Test fun madeDoc() { shot("5c-made-doc") { MadeScreen(made["doc"]!!, {}, {}, gl = false) } }
     @Test fun madeChecklist() { shot("5d-made-checklist") { MadeScreen(made["list"]!!, {}, {}, gl = false) } }
     @Test fun madeModel() { shot("5e-made-model") { MadeScreen(made["model"]!!, {}, {}, gl = false) } }
-    @Test fun madeLibrary() { shot("5f-made-library") { WithTabs(3) { MadeLibrary() } } }
+    @Test fun madeLibrary() { shot("5f-made-library") { MadeLibrary() } }
 
     private fun seedConversation() {
         val now = System.currentTimeMillis()
@@ -279,7 +281,7 @@ class ScreenshotTest {
         seedConversation()
         val ctl = AtlasControl(rule.activity)
         ctl.chatOpen = true
-        shot("6-conversation") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+        shot("6-conversation") { AtlasScreen(ctl, 0) }
     }
 
     @Test fun conversationLive() {
@@ -290,7 +292,7 @@ class ScreenshotTest {
         Brain.live.value = "Thursday's open after 2, so I'll set it for **2:30**. Want it as a"
         val ctl = AtlasControl(rule.activity)
         ctl.chatOpen = true
-        try { shot("6b-conversation-live") { WithTabs(0) { AtlasScreen(ctl, 0) } } }
+        try { shot("6b-conversation-live") { AtlasScreen(ctl, 0) } }
         finally { Brain.thinking.value = false; Brain.live.value = ""; Brain.step.value = "" }
     }
 
@@ -326,18 +328,18 @@ class ScreenshotTest {
     ]}""")).first.id
 
     @Test fun coreDoor() {
-        // A fresh install: the tour is offered once, and two faces are already kept.
-        face("Plan my day", pinned = true); face("Prep for an interview")
+        // The door with what Jon pinned (a face he built, and the Life and Career screens) and one face kept unpinned.
+        face("Plan my day", pinned = true); face("Prep for an interview"); pinScreen("life"); pinScreen("career")
         Store.chat.replaceAll(emptyList())
         val ctl = AtlasControl(rule.activity)
-        shot("9-door") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+        shot("9-door") { AtlasScreen(ctl, 0) }
     }
 
     @Test fun coreTourOn() {
         GuideState.setOn(true)
         try {
             val ctl = AtlasControl(rule.activity)
-            shot("9b-door-tour") { WithTabs(0) { AtlasScreen(ctl, 0) } }
+            shot("9b-door-tour") { AtlasScreen(ctl, 0) }
         } finally { GuideState.setOn(false) }
     }
 
@@ -350,22 +352,19 @@ class ScreenshotTest {
 
     // ---------- Tablet: worked out from the screen, no setting ----------
 
+    /** The door on a tablet, kept to a readable width in the middle, as MainActivity does. */
     @Composable
-    private fun Tablet(selected: Int, content: @Composable () -> Unit) {
-        Row(Modifier.fillMaxSize()) {
-            TabRail(listOf("Core" to TabGlyph.CORE, "Life" to TabGlyph.LIFE, "Career" to TabGlyph.COMPASS, "Hub" to TabGlyph.CALENDAR,
-                "Systems" to TabGlyph.GEAR), selected) {}
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.fillMaxHeight().widthIn(max = if (selected == 0) 1180.dp else 860.dp)) { content() }
-            }
+    private fun TabletDoor(content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxHeight().widthIn(max = 760.dp)) { content() }
         }
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
     fun tabletCore() {
-        face("Plan my day", pinned = true); face("Prep for an interview")
+        face("Plan my day", pinned = true); face("Prep for an interview"); pinScreen("life"); pinScreen("career"); pinScreen("hub")
         val ctl = AtlasControl(rule.activity)
-        shot("10-tablet-core") { Tablet(0) { AtlasScreen(ctl, 0) } }
+        shot("10-tablet-core") { TabletDoor { AtlasScreen(ctl, 0) } }
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
@@ -374,9 +373,9 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w800dp-h1280dp-port-xhdpi")
     fun tabletPortrait() {
         val ctl = AtlasControl(rule.activity)
-        shot("10c-tablet-portrait") { Tablet(0) { AtlasScreen(ctl, 0) } }
+        shot("10c-tablet-portrait") { TabletDoor { AtlasScreen(ctl, 0) } }
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
-    fun tabletLife() { LifeOps.openView.value = "today"; val ctl = AtlasControl(rule.activity); shot("10d-tablet-life") { Tablet(1) { LifeScreen(ctl) {} } } }
+    fun tabletLife() { LifeOps.openView.value = "today"; screenShot("10d-tablet-life", "life") }
 }

@@ -11,8 +11,29 @@ import org.json.JSONObject
  *    the "Life OS" folder of the Obsidian vault.
  */
 object Nexus {
+    /**
+     * Normally empty: Nexus lets in Jon's own devices on his tailnet with no token. A hub token typed under
+     * Advanced in Systems is still sent, for a Nexus set up to want one.
+     */
     private fun auth(): Map<String, String> =
         if (Prefs.token.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${Prefs.token}")
+    fun headers() = auth()
+
+    /** Where Nexus might answer on the tailnet: its address, then its MagicDNS names. */
+    val CANDIDATES = listOf(Prefs.DEFAULT_NEXUS, "nexus", "obelisk")
+
+    /**
+     * Finds Nexus with nothing typed: tries each likely tailnet address and keeps the first that answers.
+     * Leaves an address Jon typed himself alone. Returns whether one answered.
+     */
+    suspend fun discover(): Boolean {
+        if (Prefs.nexusHostTyped || Prefs.atlasUrlOverride.isNotBlank()) return false
+        for (h in CANDIDATES) {
+            val ok = try { Http.getJson("http://$h:8765/atlas/status", auth(), 3_000); true } catch (_: Exception) { false }
+            if (ok) { if (h != Prefs.DEFAULT_NEXUS) Prefs.nexusHost = h; return true }
+        }
+        return false
+    }
 
     val atlasConfigured get() = Prefs.atlasUrl.isNotBlank()
     val vaultConfigured get() = Prefs.vaultUrl.isNotBlank()
@@ -47,7 +68,7 @@ object Nexus {
         return out
     }
 
-    // --- The hub's other services (the ATLAS server). Some need the hub token from Systems. ---
+    // --- The hub's other services (the ATLAS server). These want a hub token only if ATLAS was set up with one. ---
 
     /** Answers from what Jon's apps and systems have reported to the hub. */
     suspend fun askHub(question: String): String =
@@ -100,7 +121,9 @@ object Nexus {
             val r = Http.getJson("${Prefs.vaultUrl}/lifeos/status", auth(), 6_000)
             lines += if (r.optBoolean("vault_exists")) "Vault: connected to ${r.optString("vault")}" else "Vault service is up but can't find the vault folder"
         } catch (e: Exception) {
-            lines += "Vault: can't reach ${Prefs.vaultUrl} (${e.message?.take(60)})"
+            val m = e.message.orEmpty()
+            lines += "Vault: can't reach ${Prefs.vaultUrl} (${m.take(60)})" +
+                if (m.contains("401") || m.contains("403")) ". The vault service on Nexus may need updating so it knows this phone is yours" else ""
         }
         return lines
     }

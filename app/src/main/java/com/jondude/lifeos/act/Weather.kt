@@ -44,7 +44,7 @@ object Weather {
     /** Full sentence for Atlas. Cached for ten minutes. */
     suspend fun brief(ctx: Context): String {
         if (System.currentTimeMillis() - lastFetch < 10 * 60_000L && lastText.isNotBlank()) return lastText
-        val (lat, lon) = locate(ctx) ?: return "No location yet (allow location in the Systems tab)."
+        val (lat, lon) = locate(ctx) ?: return "No location yet (allow location in Systems)."
         return try {
             val o = Http.getJson("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,weather_code,wind_speed_10m" +

@@ -118,8 +118,19 @@ object Actions {
                 if (m == null) Outcome(ok = false, note = "nothing made by that name")
                 else { if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff), m.title, "Tap to open it.", "made:${m.id}"); Outcome(note = m.title) }
             }
+            "open_screen" -> {
+                val name = com.jondude.lifeos.make.Face.screenName(a.optString("name").ifBlank { a.optString("screen") })
+                val m = name?.let { com.jondude.lifeos.make.FaceOps.screen(it) }
+                if (m == null) Outcome(ok = false, note = "no screen by that name (life, career, hub or systems)") else {
+                    if (a.optBoolean("pin", false)) com.jondude.lifeos.make.FaceOps.pin(m, true)
+                    if (!Workshop.present(m.id)) Proactive.notify(ctx, 4000 + (m.id.hashCode() and 0xfff), m.title, "Tap to open it.", "made:${m.id}")
+                    Outcome(note = m.title)
+                }
+            }
             "pin_face" -> {
-                val m = com.jondude.lifeos.make.FaceOps.find(a.optString("title").ifBlank { a.optString("id") })
+                val t = a.optString("title").ifBlank { a.optString("id") }
+                val m = com.jondude.lifeos.make.Face.screenName(t)?.let { com.jondude.lifeos.make.FaceOps.screen(it) }
+                    ?: com.jondude.lifeos.make.FaceOps.find(t)
                 if (m == null || m.kind != Kind.FACE) Outcome(ok = false, note = "no face by that name") else {
                     val was = com.jondude.lifeos.make.Face.pinned(m.specJson)
                     com.jondude.lifeos.make.FaceOps.pin(m, a.optBoolean("pinned", true))
