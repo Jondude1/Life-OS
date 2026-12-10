@@ -8,6 +8,7 @@ data class Hit(val kind: String, val title: String, val body: String, val ts: Lo
  * title rank first, then by how often the words appear, then by how recent the item is.
  */
 object Finder {
+    private val SHAPES = setOf("box", "cylinder", "sphere", "cone", "torus", "mesh", "in", "mm", "cm", "ft", "m", "bar", "line", "pie")
     fun words(q: String): List<String> = q.lowercase().split(Regex("[^\\p{L}\\p{N}$%.@'-]+")).map { it.trim('.', '\'', '-') }.filter { it.length >= 2 }
 
     fun score(ws: List<String>, title: String, body: String): Int {
@@ -48,7 +49,8 @@ object Finder {
             when (v) {
                 is org.json.JSONObject -> v.keys().forEach { walk(v.opt(it)) }
                 is org.json.JSONArray -> for (i in 0 until v.length()) walk(v.opt(i))
-                is String -> v.replace(Regex("[#*>|`]+"), " ").replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }?.let { out += it }
+                is String -> v.replace(Regex("[#*>|`]+"), " ").replace(Regex("\\s+"), " ").trim()
+                    .takeIf { it.isNotEmpty() && !Regex("^[0-9A-Fa-f]{6,8}$").matches(it) && it !in SHAPES }?.let { out += it }
                 is Number, is Boolean -> {}
                 else -> {}
             }
