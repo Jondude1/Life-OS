@@ -30,7 +30,7 @@ data class GuideSeen(
 object Guide {
     val STEPS = listOf(
         GuideStep("door", "Start with what you need",
-            "Core opens to one question: what do you need? Type it or tap the mic and say it however you like. Say "Life", "Career", "Hub" or "settings" and that screen opens. " +
+            "Core opens to one question: what do you need? Type it or tap the mic and say it however you like. Say \"Life\", \"Career\", \"Hub\" or \"settings\" and that screen opens. " +
                 "Quick questions get an answer. Bigger jobs get a face built around them.",
             "ask:What can you do for me today?", "Try a question"),
         GuideStep("face", "Faces are made for the moment",
