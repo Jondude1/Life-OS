@@ -79,6 +79,9 @@ object Nexus {
             JSONObject().put("path", path).put("content", content), auth(), 10_000)
     }
 
+    suspend fun getFile(path: String): String =
+        Http.getJson("${Prefs.vaultUrl}/lifeos/file?path=" + java.net.URLEncoder.encode(path, "UTF-8"), auth(), 30_000).optString("content")
+
     suspend fun appendFile(path: String, text: String) {
         Http.postJson("${Prefs.vaultUrl}/lifeos/append",
             JSONObject().put("path", path).put("text", text), auth(), 10_000)

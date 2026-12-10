@@ -36,6 +36,9 @@ object Sense {
                 "home_state" -> Home.summary()
                 "phone_status" -> Phone.status(ctx)
                 "life" -> com.jondude.lifeos.core.LifeOps.describe()
+                "people" -> Store.people.all.let { ps ->
+                    if (ps.isEmpty()) "No people saved yet." else com.jondude.lifeos.core.PeopleLogic.markdown(ps, Store.today())
+                }
                 "memory" -> Store.facts.all.let { if (it.isEmpty()) "Nothing saved yet." else it.joinToString("\n") { "- ${it.text}" } }
                 "made" -> Workshop.recent(20).let { r ->
                     if (r.isEmpty()) "You haven't made anything yet." else r.joinToString("\n") { "- ${Kind.noun(it.kind)} \"${it.title}\" (${it.summary})" }

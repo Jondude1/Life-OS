@@ -14,13 +14,13 @@ import org.json.JSONObject
 object Tools {
     val SENSE = setOf(
         "agenda", "tasks", "weather", "vault_search", "ask_vault", "ask_hub", "catch_me_up",
-        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made", "life",
+        "open_loops", "systems", "home_state", "phone_status", "memory", "made", "read_made", "life", "people",
     )
     val GREEN = setOf(
         "add_idea", "add_note", "log_energy", "add_role", "set_step", "remember", "vault_note",
         "open", "navigate", "set_timer", "set_alarm", "media", "flashlight", "remind", "research", "home",
         "make", "show_made",
-        "set_top3", "done_top3", "add_goal", "goal_progress", "add_habit", "check_habit", "journal", "add_win", "open_life",
+        "set_top3", "done_top3", "add_goal", "goal_progress", "add_habit", "check_habit", "journal", "add_win", "open_life", "add_person", "log_contact",
     )
     val AMBER = setOf("add_event", "add_task", "complete_task", "text", "call", "email", "hermes_job")
 
@@ -88,6 +88,9 @@ object Tools {
         "journal" -> "JOURNAL.WRITE"
         "add_win" -> "JOURNAL.WIN"
         "open_life" -> "LIFE.OPEN"
+        "people" -> "PEOPLE.READ"
+        "add_person" -> "PEOPLE.WRITE"
+        "log_contact" -> "PEOPLE.TOUCH"
         else -> "DENIED." + type.uppercase().take(12)
     }
 
@@ -129,6 +132,8 @@ object Tools {
         "journal" -> "Journal" + (if (a.optInt("mood") > 0) " (mood ${a.optInt("mood")}/5)" else "") + ": ${a.optString("text").take(80)}"
         "add_win" -> "Win logged: ${a.optString("text")}"
         "open_life" -> "Opened ${a.optString("view", "Life")}"
+        "add_person" -> "Added to your people: ${a.optString("name")}" + a.optString("company").let { if (it.isBlank()) "" else " ($it)" }
+        "log_contact" -> "Talked with ${a.optString("name")}" + a.optString("next").let { if (it.isBlank()) "" else ", follow up $it" }
         else -> "Asked to ${type.replace('_', ' ')}, which Atlas won't do"
     }
 
@@ -151,6 +156,7 @@ home_state {} - the house right now (who's home, what's on, open or unlocked)
 phone_status {} - battery, network, next alarm
 memory {} - the facts you've been asked to remember
 life {} - his goals with every milestone, habits with streaks, the last week of journal and moods, and his last weekly review
+people {} - everyone in his job-search network with notes, when they last talked and when to follow up
 
 DO THINGS (these happen at once and can be undone or closed):
 add_idea {text}; add_note {title, text}; log_energy {kind: "energy" or "drain", text}; add_role {title, company, notes}; set_step {text}
@@ -174,6 +180,11 @@ add_habit {name, area}; check_habit {name} - tick a habit for today when he says
 journal {mood: 1-5, text} - today's journal line; log his mood when he tells you how the day felt
 add_win {text} - a win for today, big or small; log wins without asking when he mentions one
 open_life {view: "today"|"goals"|"habits"|"journal"|"review"} - bring up that part of the Life tab, e.g. to start the weekly review
+
+PEOPLE (his job-search network: contacts, mentors, people in roles he's curious about; the best leads usually come from talking to people):
+add_person {name, role, company, how, notes, follow_up: "YYYY-MM-DD" or ""} - someone he mentions wanting to stay in touch with or learn from
+log_contact {name, note, next: "YYYY-MM-DD" or ""} - after he talks with someone: what they talked about and when to follow up (default three weeks out)
+Offer to draft a short note when a follow-up is due. Drafts go to him to send himself.
 
 WAIT FOR JON'S TAP (put them up and say they're ready for his OK):
 add_event {title, start: "YYYY-MM-DDTHH:MM", minutes}; add_task {title, due: "YYYY-MM-DD" or ""}; complete_task {title}

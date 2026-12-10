@@ -43,6 +43,8 @@ object VaultSync {
 
     fun roles() = later("roles") { Nexus.putFile("$ROOT/Career/Roles.md", Logic.rolesMarkdown(Store.roles.all)) }
 
+    fun people() = later("people") { Nexus.putFile("$ROOT/Career/People.md", com.jondude.lifeos.core.PeopleLogic.markdown(Store.people.all, Store.today())) }
+
     fun steps() = later("steps") { Nexus.putFile("$ROOT/Career/Weekly steps.md", Logic.stepsMarkdown(Store.steps.all)) }
 
     fun ideas() = later("ideas") { Nexus.putFile("$ROOT/Ideas.md", Logic.ideasMarkdown(Store.ideas.all)) }
@@ -103,6 +105,6 @@ object VaultSync {
         compass(); roles(); steps(); ideas(); memory(); conversationNotes()
         Store.notes.all.forEach { note(it) }
         Store.made.all.forEach { made(it) }
-        goals(); habits(); Store.reviews.all.forEach { review(it) }
+        people(); goals(); habits(); Store.reviews.all.forEach { review(it) }
     }
 }

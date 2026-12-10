@@ -15,6 +15,8 @@ import com.jondude.lifeos.core.Goal
 import com.jondude.lifeos.core.Milestone
 import com.jondude.lifeos.core.LifeLogic
 import com.jondude.lifeos.core.LifeOps
+import com.jondude.lifeos.core.Person
+import com.jondude.lifeos.core.PeopleLogic
 import com.jondude.lifeos.core.Note
 import com.jondude.lifeos.core.Proposed
 import com.jondude.lifeos.core.Role
@@ -68,7 +70,7 @@ object Actions {
 
     private fun detail(p: Proposed): String {
         val a = p.args
-        return listOf("text", "title", "name", "item", "goal", "fact", "target", "destination", "command", "topic", "task", "to", "action", "query", "question")
+        return listOf("text", "title", "name", "note", "item", "goal", "fact", "target", "destination", "command", "topic", "task", "to", "action", "query", "question")
             .firstNotNullOfOrNull { k -> a.optString(k).takeIf { it.isNotBlank() } }
             ?: when (p.type) {
                 "set_timer" -> "${a.optInt("minutes")} min"
@@ -139,6 +141,30 @@ object Actions {
             }
             "journal" -> { LifeOps.journalLine(a.optString("text"), a.optInt("mood")); Outcome() }
             "add_win" -> { LifeOps.addWin(a.optString("text")); Outcome() }
+            "add_person" -> {
+                val name = a.optString("name").trim()
+                val existing = LifeLogic.match(Store.people.all, name) { it.name }?.takeIf { it.name.equals(name, true) }
+                val p = (existing ?: Person(name = name)).let { p0 ->
+                    p0.copy(role = a.optString("role").ifBlank { p0.role }, company = a.optString("company").ifBlank { p0.company },
+                        how = a.optString("how").ifBlank { p0.how },
+                        notes = listOf(p0.notes, a.optString("notes").trim().let { if (it.isBlank()) "" else "${Store.today()}: $it" })
+                            .filter { it.isNotBlank() }.joinToString("\n"),
+                        next = a.optString("follow_up").ifBlank { p0.next })
+                }
+                Store.people.upsert(p); VaultSync.people()
+                Outcome(if (existing == null) "person:${p.id}" else "personstate:" + existing.json().toString())
+            }
+            "log_contact" -> {
+                val p = LifeLogic.match(Store.people.all, a.optString("name")) { it.name }
+                if (p == null) Outcome(ok = false, note = "no one by that name; add them first") else {
+                    val next = a.optString("next")
+                    val today = Store.today()
+                    var updated = PeopleLogic.logContact(p, today, System.currentTimeMillis(), a.optString("note"), 21)
+                    if (next.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) updated = updated.copy(next = next)
+                    Store.people.upsert(updated); VaultSync.people()
+                    Outcome("personstate:" + p.json().toString())
+                }
+            }
             "open_life" -> { LifeOps.openView.value = a.optString("view", "today").lowercase(); Outcome() }
             "home" -> Home.command(a.optString("command")).let { r ->
                 Outcome(ok = !r.startsWith("Couldn't") && !r.contains("isn't connected") && !r.contains("couldn't do"), note = r.take(48))
@@ -241,6 +267,8 @@ object Actions {
             "goal" -> { Store.goals.remove(id); VaultSync.goals() }
             "goalstate" -> { Store.goals.upsert(Goal.from(JSONObject(id))); VaultSync.goals() }
             "habit" -> { Store.habits.remove(id); VaultSync.habits() }
+            "person" -> { Store.people.remove(id); VaultSync.people() }
+            "personstate" -> { Store.people.upsert(Person.from(JSONObject(id))); VaultSync.people() }
             "habitday" -> id.split(":").let { (hid, day) -> Store.habits.get(hid)?.let { h -> if (day in h.days) LifeOps.toggleHabit(h, day) } }
             "event" -> id.toLongOrNull()?.let { CalendarRepo.deleteEvent(ctx, it) }
             "gtask", "task" -> Tasks.delete(ctx, rec.undoRef)

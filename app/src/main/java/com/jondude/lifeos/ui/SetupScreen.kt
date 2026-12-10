@@ -185,6 +185,7 @@ fun SetupScreen(connectGoogle: () -> Unit, askPermissions: () -> Unit) {
             HoloButton("Save times") { save() }
         }
 
+        BackupPanel()
         Panel("Updates") {
             Body("Installed: Life OS ${BuildConfig.VERSION_NAME}", size = 15)
             if (updStatus.isNotBlank()) Label(updStatus, Holo.muted)

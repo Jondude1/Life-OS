@@ -63,6 +63,13 @@ The Life tab holds the pieces most "Life OS" setups share, and Atlas can read an
 
 Say things like "my top three today are…", "I went for a walk", "add a goal to run a 5k", "tick off refresh the portfolio" or "log today as a 4". Each change shows in Activity with Undo.
 
+## People, backup and working offline
+
+- **People** (Career tab): the people behind the job search, like old coworkers, mentors and people in roles you're curious about. Each has notes, when you last talked and a follow-up date. Atlas mentions follow-ups in the morning brief and the evening check-in, adds people when you mention them, logs a talk when you tell it about one, and drafts a note for you to send yourself. Saved to `Life OS/Career/People.md`.
+- **Backup** (Systems tab): once a day a copy of everything on the phone goes to the vault's hidden `Life OS/.backup/` folder, with a weekly copy kept for two months. You can also save a backup file anywhere, and restore from the vault or a file on a new phone or after a reinstall. Settings and tokens aren't included.
+- **Offline**: when Nexus is out of reach, simple things still happen on the phone and show up in Activity with Undo: "idea: …", "note to self: …", "remember that …", "win: …", "drain: …", "today was a 4", "I went for a walk" (ticks a habit) and "I booked the car service" (ticks a top-three item).
+- **Evening check-in** now says what's still open from today's top three, which habits aren't ticked and who's due a follow-up, and your answer goes into today's journal.
+
 ## Setup
 
 1. **Install**: open the latest release's APK on your phone. After this the app updates itself.
@@ -84,6 +91,7 @@ Life OS/
   Career/Compass.md        what gives you energy, what drains you, Atlas's picture
   Career/Roles.md          roles you're weighing, by status
   Career/Weekly steps.md   one small step a week
+  Career/People.md         your job-search network and follow-ups
   Ideas.md                 ideas inbox
   Notes/<title>.md         notes with summaries
   Journal/<date>.md        evening check-ins and Atlas's journal lines
@@ -92,6 +100,7 @@ Life OS/
   Habits.md                habits with streaks
   Days/<date>.md           top three, habits done, mood, journal and wins
   Reviews/<week>.md        weekly reviews
+  .backup/                 daily and weekly copies of the phone's data (hidden in Obsidian)
 ```
 
 ## Build

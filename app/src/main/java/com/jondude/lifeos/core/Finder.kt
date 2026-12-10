@@ -71,6 +71,11 @@ object Finder {
         Store.energy.all.forEach { out += Hit("Energy log", it.text.take(80), it.text + " " + it.kind, it.created) }
         Store.steps.all.forEach { out += Hit("Career step", it.text.take(80), it.text, it.created) }
         Store.tasks.all.forEach { out += Hit("Task", it.title, it.title + " " + it.due, it.created) }
+        Store.people.all.forEach { out += Hit("Person", it.name, "${it.name} ${it.role} ${it.company} ${it.how}\n${it.notes}", maxOf(it.last, it.created)) }
+        Store.goals.all.forEach { g -> out += Hit("Goal", g.title, g.title + " " + g.why + "\n" + g.milestones.joinToString("\n") { it.text }, g.updated) }
+        Store.habits.all.forEach { out += Hit("Habit", it.name, it.name + " " + it.area, it.created) }
+        Store.journal.all.forEach { j -> out += Hit("Journal", j.day, j.text + "\n" + j.wins.joinToString("\n"), j.updated) }
+        Store.reviews.all.forEach { r -> out += Hit("Weekly review", r.week, listOf(r.summary, r.wins, r.drains, r.focus.joinToString("; ")).joinToString("\n"), r.created) }
         out += extra
         return out
     }

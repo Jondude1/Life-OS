@@ -10,6 +10,7 @@ import com.jondude.lifeos.core.Logic
 import com.jondude.lifeos.core.Msg
 import com.jondude.lifeos.core.Prefs
 import com.jondude.lifeos.core.Store
+import com.jondude.lifeos.core.LocalIntent
 import com.jondude.lifeos.hub.CalendarRepo
 import com.jondude.lifeos.hub.Tasks
 import kotlinx.coroutines.CoroutineScope
@@ -88,6 +89,7 @@ Your replies may be read aloud, so no markdown tables or headings.
         val step = Store.currentStep()
         append("\nThis week's step: ${step?.let { it.text + if (it.done) " (done)" else " (not done yet)" } ?: "none set yet"}\n")
         append("\nLife:\n").append(Store.lifeContext())
+        append(com.jondude.lifeos.core.PeopleLogic.context(Store.people.all, Store.today()))
         val openIdeas = Store.ideas.all.count { it.status == "open" }
         append("Ideas inbox: $openIdeas open\n")
 
@@ -125,7 +127,17 @@ Your replies may be read aloud, so no markdown tables or headings.
             for (round in 0 until MAX_ROUNDS) {
                 step.value = if (round == 0) "Thinking" else "Working it through"
                 live.value = ""
-                val raw = try { ask(system, turn) } catch (e: Exception) { shown = offline(e); failed = true; break }
+                val raw = try { ask(system, turn) } catch (e: Exception) {
+                    // No brain: a simple capture ("idea: …", "I went for a walk", "today was a 4") still happens on the phone.
+                    val local = if (round == 0) LocalIntent.parse(userText, Store.habits.all, Store.big3Today().items) else null
+                    val rec = local?.let { Actions.handle(ctx, it) }
+                    if (rec != null && rec.state == "done") {
+                        recs += rec
+                        shown = (if (configured) "I can't reach Nexus right now, so I did that on the phone: " else "No brain is connected yet, but I did that on the phone: ") +
+                            rec.label.replaceFirstChar { it.lowercase() } + "."
+                    } else { shown = offline(e); failed = true }
+                    break
+                }
                 val (text, proposed) = ActionParser.parse(raw)
                 val lookups = proposed.filter { Tools.isSense(it.type) }
                 val acted = proposed.filterNot { Tools.isSense(it.type) }.map {

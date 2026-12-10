@@ -65,7 +65,26 @@ object Proactive {
             val s = LifeLogic.streak(h)
             if (s >= 3) parts += "You're on a $s-day streak with ${h.name.lowercase()}."
         }
+        com.jondude.lifeos.core.PeopleLogic.due(Store.people.all, Store.today()).firstOrNull()?.let {
+            parts += "You planned to follow up with ${it.name}${if (it.company.isNotBlank()) " at ${it.company}" else ""}."
+        }
         Logic.pickResurface(Store.ideas.all, now)?.let { parts += "An idea from your inbox: ${it.text.take(120)}" }
+        return parts.joinToString(" ")
+    }
+
+    /** The evening nudge: how the day went, plus whatever of today's plan is still open. */
+    fun checkIn(): String {
+        val parts = mutableListOf("How did today go? Tell me one thing that gave you energy and one that drained you.")
+        val today = Store.today()
+        val b = Store.big3Today()
+        val open = b.items.filterIndexed { i, _ -> !b.isDone(i) }
+        if (b.items.isNotEmpty()) parts += if (open.isEmpty()) "All three of today's top three are done." else "Still open from your top three: ${open.joinToString(", ")}."
+        val habits = Store.habits.all.filter { !it.archived }
+        val left = habits.filter { today !in it.days }
+        if (left.isNotEmpty())
+            parts += "Habits not ticked yet: ${left.take(4).joinToString(", ") { it.name.lowercase() }}."
+        val due = com.jondude.lifeos.core.PeopleLogic.due(Store.people.all, today)
+        if (due.isNotEmpty()) parts += "Follow-up due with ${due.first().name}${if (due.size > 1) " and ${due.size - 1} more" else ""}."
         return parts.joinToString(" ")
     }
 
@@ -98,9 +117,10 @@ class ProactiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         }
         if (hour >= Prefs.checkInHour && hour < 23 && Prefs.lastDay("checkin") != today) {
             Prefs.markDay("checkin", today)
-            Proactive.notify(ctx, 2, "Atlas check-in",
-                "How did today go? Tell me one thing that gave you energy and one that drained you.", "checkin")
+            Proactive.notify(ctx, 2, "Atlas check-in", Proactive.checkIn(), "checkin")
         }
+        // Once a day: a copy of everything on the phone goes to the vault.
+        if (Prefs.lastDay("backup") != today) com.jondude.lifeos.core.BackupSync.toVault(ctx)?.let { if (it) Prefs.markDay("backup", today) }
         // Sunday evening: the weekly review, once a week.
         val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
         val week = Logic.weekId(System.currentTimeMillis())

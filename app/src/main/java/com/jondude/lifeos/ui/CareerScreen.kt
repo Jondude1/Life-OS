@@ -136,6 +136,9 @@ fun CareerScreen(ctl: AtlasControl, goToAtlas: () -> Unit) {
             }
         }
 
+        // ---- Getting there: the people
+        PeoplePanel(ctl, goToAtlas)
+
         // ---- Getting there: roles
         Panel("Roles you're weighing") {
             if (roles.isEmpty()) Body("Add a role you're curious about, even a vague one. I'll test it against your compass.", Holo.muted, 15)

@@ -107,6 +107,14 @@ class ScreenshotTest {
 
     private fun seedLife() {
         val now = System.currentTimeMillis()
+        val dayMs = 24 * 60 * 60_000L
+        Store.people.replaceAll(listOf(
+            com.jondude.lifeos.core.Person(name = "Sam Rivera", role = "Product designer", company = "Studio North", how = "Old coworker",
+                notes = "Coffee: said the team is hiring in spring", last = now - 23 * dayMs, next = Logic.dayId(now - dayMs)),
+            com.jondude.lifeos.core.Person(name = "Priya Shah", role = "Solutions engineer", how = "Met at a meetup",
+                last = now - 4 * dayMs, next = Logic.dayId(now + 10 * dayMs)),
+            com.jondude.lifeos.core.Person(name = "Alex Morgan", role = "Engineering manager", company = "Brightline"),
+        ))
         val today = Logic.dayId(now)
         fun ago(d: Int) = Logic.dayId(now - d * 24 * 60 * 60_000L)
         Store.big3.replaceAll(listOf(Big3(today, listOf("Send the portfolio pieces for feedback", "30 minute walk", "Book the car service"),
@@ -212,6 +220,15 @@ class ScreenshotTest {
         val ctl = AtlasControl(rule.activity)
         shot(name) { WithTabs(1) { LifeScreen(ctl) {} } }
     }
+
+    @Test @Config(qualifiers = "w393dp-h1700dp-xxhdpi")
+    fun careerFull() {
+        val ctl = AtlasControl(rule.activity)
+        shot("2b-career-full") { WithTabs(2) { CareerScreen(ctl) {} } }
+    }
+
+    @Test @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
+    fun systemsFull() { shot("4b-systems-full") { WithTabs(4) { SetupScreen({}, {}) } } }
 
     @Test fun career() {
         val ctl = AtlasControl(rule.activity)

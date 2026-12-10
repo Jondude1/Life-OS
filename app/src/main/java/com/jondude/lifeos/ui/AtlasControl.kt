@@ -33,6 +33,7 @@ class AtlasControl(private val act: ComponentActivity) {
         val t = text.trim()
         if (t.isEmpty()) return
         if (checkIn) VaultSync.journal("- ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date())}: $t")
+        if (checkIn) com.jondude.lifeos.core.LifeOps.journalLine(t, 0)
         act.lifecycleScope.launch {
             val r = Brain.chat(act, t)
             if (checkIn) { checkIn = false; Brain.focus.value = "" }
