@@ -129,6 +129,9 @@ private class Bridge(
     }
 }
 
+/** The one way in to the app from a custom block's page; only Bridge's annotated methods are visible to it. */
+private fun attach(w: WebView, bridge: Bridge) = w.addJavascriptInterface(bridge, "LifeOSBridge")
+
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun CustomBlockView(m: Made, bi: Int, b: FaceBlock) {
@@ -163,7 +166,7 @@ fun CustomBlockView(m: Made, bi: Int, b: FaceBlock) {
                     else WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 }
             }
-            addJavascriptInterface(bridge, "LifeOSBridge")
+            attach(this, bridge)
             bridge.view = this
             tag = doc
             loadDataWithBaseURL("https://face.lifeos.invalid/", doc, "text/html", "utf-8", null)
