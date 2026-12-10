@@ -12,6 +12,7 @@ class LifeOsApp : Application() {
         super.onCreate()
         Prefs.init(this)
         Store.init(this)
+        if (com.jondude.lifeos.core.Seed.run(this)) com.jondude.lifeos.brain.VaultSync.all()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ATLAS, "Atlas", NotificationManager.IMPORTANCE_DEFAULT).apply {

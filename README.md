@@ -20,6 +20,10 @@ Version one of Jon's Life OS: **Atlas**, an always-present companion with career
   - *Never* (red): buying, payments, signing anything, changing accounts.
 - **Self-updating**: every push to `main` builds a signed APK and a GitHub Release; the app checks for new releases and installs them.
 
+## Jon's build
+
+This copy is personalized for Jon. On first run the app seeds Atlas with his real career picture — roles, people, goals, habits, energy log and remembered facts — from `app/src/main/assets/jon-seed.json`, only into collections that are still empty, so it never overwrites anything he has entered himself. The Nexus vault service (see `nexus/install.sh`) is part of the setup: it is the app's memory mirror and backup on his own machine.
+
 ## The workshop
 
 Atlas can make things and bring them up on screen: spreadsheets, charts, documents, checklists, interactive pages

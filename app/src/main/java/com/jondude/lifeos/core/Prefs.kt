@@ -7,7 +7,7 @@ import android.content.SharedPreferences
 object Prefs {
     /** Jon's tailnet addresses, the same ones built into ATLAS. Tailnet-only, so useless to anyone else. */
     const val DEFAULT_NEXUS = "100.65.202.81"
-    const val DEFAULT_HA = "http://100.68.172.113"
+    const val DEFAULT_HA = "http://100.65.202.81:8123"
 
     lateinit var sp: SharedPreferences
         private set
@@ -28,8 +28,8 @@ object Prefs {
     var atlasUrlOverride: String get() = s("atlasUrl"); set(v) = put("atlasUrl", v)
     var vaultUrlOverride: String get() = s("vaultUrl"); set(v) = put("vaultUrl", v)
     var token: String get() = s("token"); set(v) = put("token", v)
-    var ollamaUrl: String get() = s("ollamaUrl"); set(v) = put("ollamaUrl", v)
-    var ollamaModel: String get() = s("ollamaModel", "llama3.1:8b"); set(v) = put("ollamaModel", v)
+    var ollamaUrl: String get() = s("ollamaUrl").ifBlank { "http://100.65.202.81:11434" }; set(v) = put("ollamaUrl", v)
+    var ollamaModel: String get() = s("ollamaModel", "qwen3:8b-ha"); set(v) = put("ollamaModel", v)
     var claudeKey: String get() = s("claudeKey"); set(v) = put("claudeKey", v)
     var claudeModel: String get() = s("claudeModel", "claude-sonnet-5-5"); set(v) = put("claudeModel", v)
 
