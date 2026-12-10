@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -174,7 +175,7 @@ private fun ChecklistBlock(m: Made, bi: Int, b: FaceBlock) {
 @Composable
 private fun NumbersBlock(m: Made, bi: Int, b: FaceBlock) {
     val arr = b.args.optJSONArray("items") ?: return
-    var editing by remember { mutableStateOf(-1) }
+    var editing by remember { mutableIntStateOf(-1) }
     var draft by remember { mutableStateOf("") }
     for (ii in 0 until arr.length()) {
         val it = arr.optJSONObject(ii) ?: continue

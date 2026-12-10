@@ -40,7 +40,8 @@
         android:textColor="#A6EBF5FF"
         android:textSize="13sp" />
 
-    <View
+    <!-- Spacer. A plain View isn't allowed in a home-screen widget on older Android, so it's an empty FrameLayout. -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
