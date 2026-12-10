@@ -218,6 +218,9 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
             // ── Atlas's latest word
             LatestCard(lastJon, lastAtlas, thinking, feed, onOpen = { ctl.chatOpen = true })
 
+            // ── Today: top three and habits
+            TodayCard()
+
             // ── What Atlas made lately
             val recentMade = made.sortedByDescending { it.updated }.take(3)
             if (recentMade.isNotEmpty()) {
@@ -233,9 +236,6 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
                     }
                 }
             }
-
-            // ── Today: top three and habits
-            TodayCard()
 
             // ── At a glance
             Label("At a glance", modifier = Modifier.padding(start = 4.dp, top = 2.dp))
