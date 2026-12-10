@@ -139,7 +139,7 @@ fun CustomBlockView(m: Made, bi: Int, b: FaceBlock) {
     val html = b.args.optString("html")
     val reads = remember(b.args.toString()) { b.args.optJSONArray("reads")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() }
     val doc = remember(html) { CustomBridge.page(html) }
-    val bridge = remember(m.id, bi, doc) { Bridge(ctx.applicationContext, m.id, bi, b.key, reads, scope) { heightPx = it } }
+    val bridge: Bridge = remember(m.id, bi, doc) { Bridge(ctx.applicationContext, m.id, bi, b.key, reads, scope) { heightPx = it } }
     DisposableEffect(bridge) { onDispose { bridge.view = null } }
     // The page sets its own height once it has laid out, within sensible bounds; a set height wins.
     val h = if (fixed > 0) fixed else if (heightPx > 0) heightPx.coerceIn(80, 1200) else 220

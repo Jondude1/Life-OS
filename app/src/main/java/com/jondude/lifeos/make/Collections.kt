@@ -155,8 +155,19 @@ object Collections {
     /** How a value is shown: money gets a dollar sign, yes/no stays as it is. */
     fun show(f: Field, v: String): String = when {
         v.isBlank() -> ""
-        f.type == "money" -> v.toDoubleOrNull()?.let { "$" + Specs.fmt(Math.round(it * 100) / 100.0) } ?: v
+        f.type == "money" -> v.toDoubleOrNull()?.let { "$" + group(Math.round(it * 100) / 100.0) } ?: v
+        f.type == "number" -> v.toDoubleOrNull()?.let { group(it) } ?: v
         else -> v
+    }
+
+    /** 3220 -> "3,220" and 1200.5 -> "1,200.5", for reading; stored values stay plain. */
+    fun group(d: Double): String {
+        val plain = Specs.fmt(d)
+        if (kotlin.math.abs(d) < 1000) return plain
+        val (whole, frac) = plain.split('.', limit = 2).let { it[0] to it.getOrNull(1) }
+        val sign = if (whole.startsWith("-")) "-" else ""
+        val digits = whole.removePrefix("-").reversed().chunked(3).joinToString(",").reversed()
+        return sign + digits + (frac?.let { ".$it" } ?: "")
     }
 
     fun rows(def: CollectionDef, recs: List<Rec>): List<Rec> = recs.filter { it.coll == def.name }.sortedByDescending { it.created }

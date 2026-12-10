@@ -81,13 +81,16 @@ class PhaseTwoTest {
         assertNull(Collections.aggregate(debts, emptyList(), "balance", "sum"))
         assertEquals("debts" to "balance", Collections.ref("Debts.Balance"))
         assertNull(Collections.ref("no dot here"))
+        assertEquals("3,220", Collections.group(3220.0))
+        assertEquals("-1,234,567.5", Collections.group(-1234567.5))
+        assertEquals("999", Collections.group(999.0))
     }
 
     @Test fun mirrorsACollectionToTheVault() {
         val md = Collections.markdown(debts, listOf(Rec(coll = "debts", values = JSONObject().put("lender", "Card | A").put("balance", "1200"))))
         assertTrue(md.contains("| Lender | Balance |"))
         assertTrue(md.contains("Card \\| A"))
-        assertTrue(md.contains("\$1,200") || md.contains("\$1200"))
+        assertTrue(md.contains("\$1,200"))
         assertTrue(md.contains("Totals:"))
     }
 

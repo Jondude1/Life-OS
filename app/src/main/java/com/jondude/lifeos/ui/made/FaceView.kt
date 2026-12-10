@@ -245,7 +245,7 @@ private fun NumbersBlock(m: Made, bi: Int, b: FaceBlock) {
         // A figure from a collection is worked out from its records each time, and isn't typed over.
         val ref = Collections.ref(from)
         val def = ref?.let { r -> defs.firstOrNull { d -> d.name == r.first } }
-        val v = if (ref != null) def?.let { d -> Collections.aggregate(d, recs, ref.second, it.optString("op", "sum"))?.let { n -> Specs.fmt(Math.round(n * 100) / 100.0) } }.orEmpty()
+        val v = if (ref != null) def?.let { d -> Collections.aggregate(d, recs, ref.second, it.optString("op", "sum"))?.let { n -> Collections.group(Math.round(n * 100) / 100.0) } }.orEmpty()
             else it.optString("value")
         val note = if (ref != null) {
             val n = def?.let { d -> recs.count { r -> r.coll == d.name } } ?: 0
