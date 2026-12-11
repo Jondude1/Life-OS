@@ -51,6 +51,7 @@ import com.jondude.lifeos.make.FaceBlock
 import com.jondude.lifeos.make.FaceOps
 import com.jondude.lifeos.make.Made
 import com.jondude.lifeos.make.Refine
+import com.jondude.lifeos.make.Research
 import com.jondude.lifeos.make.Collections
 import com.jondude.lifeos.make.Specs
 import com.jondude.lifeos.make.Workshop
@@ -87,6 +88,8 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
     // A research face is a report: it doesn't get tidied or folded, it gets updated.
     val research = spec.blocks.firstOrNull()?.type == "research"
     val tidy = remember(m.id) { if (research) null else Refine.proposal(spec, use, now) }
+    // In a report, a citation like [2] opens the second source.
+    val cites = remember(m.spec) { if (research) Research.sourceUrls(m.specJson) else emptyList() }
     val onUse: (String) -> Unit = { key -> Store.made.get(m.id)?.let { FaceOps.touched(it, key) } }
     // On a wide tablet the face spreads into two columns; on a phone it's one tidy stack.
     val twoCol = com.jondude.lifeos.ui.wide()
@@ -104,7 +107,8 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
         if (tidy != null && tidyState != "gone") TidyCard(m, tidy, tidyState) { tidyState = it }
         val blockView: @Composable (Int) -> Unit = { i ->
             val b = spec.blocks[i]
-            FaceBlockView(m, i, b, onAsk, faded = !research && tidyState == "offer" && Refine.faded(b, use, now)) { onUse(b.key) }
+            FaceBlockView(m, i, b, onAsk, faded = !research && tidyState == "offer" && Refine.faded(b, use, now), cites = cites,
+                lead = research && i == 1) { onUse(b.key) }
         }
         // A report reads top to bottom: the job and the summary across the top, the sources across the bottom,
         // and what's between can spread into columns on a tablet.
@@ -121,6 +125,8 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
             }
         } else middle.forEach { i -> blockView(i) }
         tail.forEach { i -> blockView(i) }
+        // A finished report ends with the way to take it further.
+        if (research && Research.jobOf(m.specJson)?.optString("state") == "done") ResearchFollowUp(m)
         Spacer(Modifier.height(28.dp))
     }
 }
@@ -169,7 +175,8 @@ private fun split(blocks: List<FaceBlock>): Pair<List<Int>, List<Int>> {
 }
 
 @Composable
-private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit, faded: Boolean = false, onUse: () -> Unit = {}) {
+private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit, faded: Boolean = false,
+                          cites: List<String> = emptyList(), lead: Boolean = false, onUse: () -> Unit = {}) {
     val title = b.title.ifBlank { if (b.live) Face.liveName(b.type) else "" }
     // A block Jon keeps passing over folds to one quiet line; a tap opens it again.
     var open by remember(m.id, b.key) { mutableStateOf(!faded) }
@@ -184,12 +191,12 @@ private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit
     val accent = when (b.type) { "actions" -> Holo.cyan; "numbers" -> Holo.green; "checklist" -> Holo.amber; else -> Holo.hairline }
     if (b.type == "research") { ResearchBlock(m, b); return }
     if (b.type == "text" && b.title.isBlank()) {
-        Box(Modifier.padding(horizontal = 4.dp)) { DocInline(b.args.optString("text")) }
+        Box(Modifier.padding(horizontal = 4.dp)) { DocInline(b.args.optString("text"), cites, if (lead) 19 else 16) }
         return
     }
     Panel(title.ifBlank { null }, modifier = Modifier.onTap(onUse), accent = if (b.type == "checklist" || b.type == "numbers") Holo.hairline else accent) {
         when (b.type) {
-            "text" -> DocInline(b.args.optString("text"))
+            "text" -> DocInline(b.args.optString("text"), cites)
             "checklist" -> ChecklistBlock(m, i, b)
             "numbers" -> NumbersBlock(m, i, b)
             "scratch" -> ScratchBlock(m, i, b)
@@ -216,19 +223,19 @@ private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit
 }
 
 @Composable
-private fun DocInline(text: String) {
+private fun DocInline(text: String, cites: List<String> = emptyList(), size: Int = 16) {
     if (text.isBlank()) return
     val clean = text.replace(Regex("^#+\\s*", RegexOption.MULTILINE), "").replace("**", "")
     val bullet = Regex("^\\s*[-*•]\\s+")
-    if (clean.lines().none { bullet.containsMatchIn(it) }) { Body(clean, Holo.text, 16); return }
+    if (clean.lines().none { bullet.containsMatchIn(it) }) { Cited(clean, cites, size); return }
     // A list reads as a list: a dot and a hanging indent for each point, plain lines as they are.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         clean.lines().filter { it.isNotBlank() }.forEach { line ->
             if (bullet.containsMatchIn(line)) Row {
                 Box(Modifier.padding(top = 9.dp).size(5.dp).background(Holo.cyan, CircleShape))
                 Spacer(Modifier.width(12.dp))
-                Body(line.replaceFirst(bullet, ""), Holo.text, 16)
-            } else Body(line, Holo.text, 16)
+                Cited(line.replaceFirst(bullet, ""), cites, size)
+            } else Cited(line, cites, size)
         }
     }
 }

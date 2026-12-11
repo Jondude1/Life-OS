@@ -152,7 +152,14 @@ fun MadeHeader(m: Made, onClose: () -> Unit, overlay: Boolean, onAskToggle: () -
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KindGlyph(m.kind, size = 12.dp)
                 Spacer(Modifier.width(5.dp))
-                Text("${Kind.noun(m.kind).replaceFirstChar { it.uppercase() }} · ${m.summary}", color = Holo.text2,
+                val job = if (m.kind == Kind.FACE) com.jondude.lifeos.make.Research.jobOf(m.specJson) else null
+                val sub = when (job?.optString("state")) {
+                    null -> "${Kind.noun(m.kind).replaceFirstChar { it.uppercase() }} · ${m.summary}"
+                    "working" -> "Research · working on it"
+                    "done" -> "Research · ${job.optInt("sources")} sources"
+                    else -> "Research · stopped"
+                }
+                Text(sub, color = Holo.text2,
                     fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

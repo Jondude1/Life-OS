@@ -1,6 +1,33 @@
 package com.jondude.lifeos.ui.made
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.cos
+import kotlin.math.sin
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -65,61 +92,73 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The research job on its face: while it works, the stage it's at, the sources it has read, the blocks it has
- * built and the time it has taken, with Cancel; when it stops, what happened in plain words with Retry; when the
- * report is in, a quiet line and a place to ask a follow-up that updates the report in place.
+ * The research job on its face. While it works you can watch it: a scanner that lights a point for every page it
+ * reads, the stage, the plan it's working through, the last pages it read, and the clock, with Cancel. When it
+ * stops, what happened in plain words with Retry. When the report is in, the face crossfades into the report,
+ * headed by its title and how it was made.
  */
 @Composable
 fun ResearchBlock(m: Made, b: FaceBlock) {
     val ctx = LocalContext.current
     val a = b.args
     val state = a.optString("state", "working")
-    val started = a.optLong("started")
     LaunchedEffect(m.id) { ResearchJobs.attach(ctx, m.id) }
-    when (state) {
-        "working" -> Working(m, a.optString("stage"), a.optInt("sources"), a.optInt("blocks"), started,
-            a.optString("follow"), a.optString("error"), a.optString("nudge"))
-        "done" -> Done(m, a.optInt("sources"), a.optLong("updated"), a.optString("error"), a.optString("last_follow"))
-        else -> Stopped(m, state, a.optString("error"))
+    AnimatedContent(targetState = state, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(250)) }, label = "research") { st ->
+        when (st) {
+            "working" -> Working(m, a)
+            "done" -> Done(m, a)
+            else -> Stopped(m, st, a.optString("error"))
+        }
     }
 }
 
 @Composable
-private fun Working(m: Made, stage: String, sources: Int, blocks: Int, started: Long, follow: String, note: String, nudge: String) {
+private fun Working(m: Made, a: JSONObject) {
+    val stage = a.optString("stage"); val started = a.optLong("started"); val follow = a.optString("follow")
+    val sources = a.optInt("sources"); val blocks = a.optInt("blocks")
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(started) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
     val at = Research.stageIndex(stage)
+    val wide = com.jondude.lifeos.ui.wide()
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.35f, 1f,
         infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
     Column(
-        Modifier.fillMaxWidth().background(Holo.cyan.copy(alpha = 0.07f), RoundedCornerShape(20.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(Holo.cyan.copy(alpha = 0.10f), Holo.cyan.copy(alpha = 0.03f))))
+            .border(1.dp, Holo.cyan.copy(alpha = 0.18f), RoundedCornerShape(24.dp)).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).alpha(pulse).background(Holo.cyan, CircleShape))
-            Spacer(Modifier.width(10.dp))
-            Text(if (follow.isNotBlank()) "Updating the report" else "Atlas is researching", color = Holo.cyan, fontFamily = Holo.sans,
-                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(Research.elapsed(if (started > 0) now - started else 0), color = Holo.text2, fontFamily = Holo.mono, fontSize = 13.sp)
+        // The scanner and the stage, side by side on a tablet, stacked on a phone.
+        val hero: @Composable () -> Unit = {
+            Scanner(sources, Modifier.size(if (wide) 190.dp else 168.dp), Research.elapsed(if (started > 0) now - started else 0))
         }
-        if (follow.isNotBlank()) Body("“$follow”", Holo.text2, 15)
-        // The stages as a track: done ones filled, the current one lit, the rest waiting.
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Research.STAGES.forEachIndexed { i, _ ->
-                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape)
-                        .background(when { i < at -> Holo.cyan; i == at -> Holo.cyan.copy(alpha = pulse); else -> Holo.fill }))
+        val words: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).alpha(pulse).background(Holo.cyan, CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Label(if (follow.isNotBlank()) "Updating the report" else "Atlas is researching", Holo.cyan)
                 }
+                Text(Research.STAGES[at], color = Holo.text, fontFamily = Holo.display, fontWeight = FontWeight.Bold,
+                    fontSize = 32.sp, lineHeight = 34.sp)
+                if (follow.isNotBlank()) Body("“$follow”", Holo.text2, 15)
+                Stepper(at, pulse)
             }
-            Text(Research.STAGES[at].uppercase(), color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp, letterSpacing = 0.8.sp)
+        }
+        if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            hero(); Box(Modifier.weight(1f)) { words() }
+        } else {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { hero() }
+            words()
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Counter("Sources read", sources, Modifier.weight(1f))
             Counter("Blocks built", blocks, Modifier.weight(1f))
         }
-        if (note.isNotBlank()) Body(note, Holo.amber, 14)
-        if (nudge.isNotBlank()) Body(nudge, Holo.text2, 14)
+        Plan(a.optJSONArray("plan"), a.optInt("step"), pulse)
+        JustRead(a.optJSONArray("recent"))
+        a.optString("error").takeIf { it.isNotBlank() }?.let { Body(it, Holo.amber, 14) }
+        a.optString("nudge").takeIf { it.isNotBlank() }?.let { Body(it, Holo.text2, 14) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Body("It keeps going if you close this.", Holo.text3, 13, Modifier.weight(1f))
             HoloButton("Cancel", color = Holo.muted) { ResearchJobs.cancel(m.id) }
@@ -127,11 +166,132 @@ private fun Working(m: Made, stage: String, sources: Int, blocks: Int, started: 
     }
 }
 
+/**
+ * Watching it read: rings, a sweep going round, and a point of light for every page read so far, each one
+ * blooming in as it lands. The clock sits in the middle.
+ */
+@Composable
+private fun Scanner(sources: Int, modifier: Modifier, clock: String) {
+    val t = rememberInfiniteTransition(label = "scan")
+    val sweep by t.animateFloat(0f, 360f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "sweep")
+    val breathe by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breathe")
+    val shown by animateIntAsState(sources.coerceIn(0, 36), tween(600), label = "shown")
+    val fresh by animateFloatAsState(if (sources > 0) 1f else 0f, tween(600), label = "fresh")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            val c = center
+            drawCircle(Brush.radialGradient(listOf(Holo.cyan.copy(alpha = 0.16f + 0.06f * breathe), Color.Transparent), c, r), r, c)
+            listOf(0.96f, 0.72f, 0.48f).forEach { k -> drawCircle(Holo.cyan.copy(alpha = 0.16f), r * k, c, style = Stroke(1.dp.toPx())) }
+            // Tick marks round the outside, like the reactor on Core.
+            for (i in 0 until 48) {
+                val ang = Math.toRadians(i * 7.5).toFloat()
+                val r1 = r * 0.96f; val r2 = r * (if (i % 4 == 0) 0.89f else 0.925f)
+                drawLine(Holo.cyan.copy(alpha = if (i % 4 == 0) 0.45f else 0.18f), Offset(c.x + r1 * cos(ang), c.y + r1 * sin(ang)),
+                    Offset(c.x + r2 * cos(ang), c.y + r2 * sin(ang)), 1.5f, cap = StrokeCap.Round)
+            }
+            // The sweep.
+            rotate(sweep, c) {
+                drawArc(Brush.sweepGradient(listOf(Color.Transparent, Color.Transparent, Holo.cyan.copy(alpha = 0.35f)), c), -90f, 90f, true,
+                    Offset(c.x - r * 0.9f, c.y - r * 0.9f), Size(r * 1.8f, r * 1.8f))
+            }
+            // One point per page read, set out on a spiral so they never pile up.
+            for (n in 0 until shown) {
+                val ang = Math.toRadians(n * 137.5 - 90).toFloat()
+                val rr = r * (0.34f + 0.52f * ((n % 9) / 9f))
+                val p = Offset(c.x + rr * cos(ang), c.y + rr * sin(ang))
+                val newest = n == shown - 1
+                drawCircle(Holo.cyan.copy(alpha = 0.18f), (if (newest) 9f + 5f * breathe else 6f) * fresh, p)
+                drawCircle(if (newest) Color.White else Holo.cyan, (if (newest) 3.6f else 2.8f) * fresh, p)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(clock, color = Holo.text, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+            Label("elapsed", Holo.text3)
+        }
+    }
+}
+
+/** The five stages as dots on a line: done ones filled, the one it's on glowing, the rest waiting. */
+@Composable
+private fun Stepper(at: Int, pulse: Float) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Research.STAGES.indices.forEach { i ->
+                Box(Modifier.size(if (i == at) 12.dp else 9.dp).background(
+                    when { i < at -> Holo.cyan; i == at -> Holo.cyan.copy(alpha = 0.5f + 0.5f * pulse); else -> Holo.fill }, CircleShape))
+                if (i < Research.STAGES.lastIndex) Box(Modifier.weight(1f).height(2.dp).background(if (i < at) Holo.cyan.copy(alpha = 0.7f) else Holo.fill))
+            }
+        }
+        Row {
+            Research.SHORT.forEachIndexed { i, s ->
+                Text(s, color = if (i <= at) Holo.text2 else Holo.text3, fontFamily = Holo.sans, fontSize = 11.sp,
+                    fontWeight = if (i == at) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
+                    textAlign = when (i) { 0 -> TextAlign.Start; Research.SHORT.lastIndex -> TextAlign.End; else -> TextAlign.Center })
+            }
+        }
+    }
+}
+
 @Composable
 private fun Counter(label: String, n: Int, modifier: Modifier) {
-    Column(modifier.background(Holo.fill, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text("$n", color = Holo.text, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 32.sp)
+    val shown by animateIntAsState(n, tween(500), label = "count")
+    Column(modifier.background(Holo.fill, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("$shown", color = Holo.text, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 36.sp)
         Label(label, Holo.text2)
+    }
+}
+
+/** The questions it set out to answer: ticked once answered, the current one lit. */
+@Composable
+private fun Plan(plan: JSONArray?, step: Int, pulse: Float) {
+    if (plan == null || plan.length() == 0) return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Label("Working through", Holo.text3)
+        for (i in 0 until plan.length()) {
+            val q = plan.optString(i)
+            Row(verticalAlignment = Alignment.Top) {
+                Box(Modifier.padding(top = 3.dp).size(16.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        i < step -> Text("✓", color = Holo.green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        i == step -> Box(Modifier.size(8.dp).alpha(pulse).background(Holo.cyan, CircleShape))
+                        else -> Box(Modifier.size(7.dp).border(1.dp, Holo.text3, CircleShape))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(q, color = if (i <= step) Holo.text else Holo.text3, fontFamily = Holo.sans, fontSize = 15.sp, lineHeight = 20.sp)
+            }
+        }
+    }
+}
+
+/** The last few pages it read, newest first, each one sliding in as it lands. */
+@Composable
+private fun JustRead(recent: JSONArray?) {
+    if (recent == null || recent.length() == 0) return
+    val items = (recent.length() - 1 downTo 0).mapNotNull { recent.optJSONObject(it) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Label("Just read", Holo.text3)
+        items.forEachIndexed { i, s ->
+            key(s.optString("url")) {
+                var shown by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { shown = true }
+                AnimatedVisibility(shown, enter = fadeIn(tween(400)) + expandVertically(tween(400))) {
+                    Row(Modifier.fillMaxWidth().alpha(if (i == 0) 1f else 0.75f).background(Holo.fill, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(host(s.optString("url")).take(1).uppercase(), color = Holo.cyan, fontFamily = Holo.display,
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                            modifier = Modifier.size(26.dp).background(Holo.cyan.copy(alpha = 0.12f), CircleShape).padding(top = 2.dp),
+                            textAlign = TextAlign.Center)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.optString("title"), color = Holo.text, fontFamily = Holo.sans, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(host(s.optString("url")), color = Holo.text3, fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -139,34 +299,87 @@ private fun Counter(label: String, n: Int, modifier: Modifier) {
 private fun Stopped(m: Made, state: String, why: String) {
     val ctx = LocalContext.current
     Column(
-        Modifier.fillMaxWidth().background((if (state == "cancelled") Holo.fill else Holo.amber.copy(alpha = 0.10f)), RoundedCornerShape(20.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().background((if (state == "cancelled") Holo.fill else Holo.amber.copy(alpha = 0.10f)), RoundedCornerShape(24.dp)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(if (state == "cancelled") "Stopped" else "This research didn't finish", color = if (state == "cancelled") Holo.text else Holo.amber,
-            fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Body(Research.stoppedLine(state, why), Holo.text2, 15)
         Row { HoloButton("Retry", filled = true) { ResearchJobs.retry(ctx, m.id) } }
     }
 }
 
+/** The head of a finished report: what it is, its title, and how it was made. */
 @Composable
-private fun Done(m: Made, sources: Int, updated: Long, note: String, lastFollow: String) {
+private fun Done(m: Made, a: JSONObject) {
     val ctx = LocalContext.current
-    var ask by remember(m.id) { mutableStateOf("") }
+    val sources = a.optInt("sources"); val updated = a.optLong("updated")
     LaunchedEffect(m.id, updated) { ResearchJobs.seen(m.id) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).background(Holo.green, CircleShape))
             Spacer(Modifier.width(8.dp))
-            Body("Report · $sources source${if (sources == 1) "" else "s"}" + (if (updated > 0) " · ${whenMade(updated)}" else ""), Holo.text2, 14)
+            Label("Research report", Holo.green)
         }
+        Text(m.title, color = Holo.text, fontFamily = Holo.display, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 35.sp)
+        val took = Research.took(a)
+        Body(listOfNotNull("$sources source${if (sources == 1) "" else "s"}", took.takeIf { it.isNotBlank() }?.let { "took $it" },
+            updated.takeIf { it > 0 }?.let { whenMade(it) }).joinToString("  ·  "), Holo.text3, 13)
+        val note = a.optString("error")
         if (note.isNotBlank()) {
             Body(note, Holo.amber, 14)
-            if (lastFollow.isNotBlank()) Row { HoloButton("Retry the update") { ResearchJobs.retry(ctx, m.id) } }
+            if (a.optString("last_follow").isNotBlank()) Row { HoloButton("Retry the update") { ResearchJobs.retry(ctx, m.id) } }
         }
+    }
+}
+
+/** The end of a finished report: ask something more and the same report is updated in place. */
+@Composable
+fun ResearchFollowUp(m: Made) {
+    val ctx = LocalContext.current
+    var ask by remember(m.id) { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxWidth().background(Holo.fill, RoundedCornerShape(20.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Label("Take it further", Holo.text3)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HoloField(ask, { ask = it }, "Ask a follow-up to update it", Modifier.weight(1f))
-            HoloButton("Ask", enabled = ask.isNotBlank()) { if (ResearchJobs.followUp(ctx, m.id, ask)) ask = "" }
+            HoloField(ask, { ask = it }, "Ask a follow-up and I'll update this report", Modifier.weight(1f))
+            HoloButton("Ask", enabled = ask.isNotBlank(), filled = true) { if (ResearchJobs.followUp(ctx, m.id, ask)) ask = "" }
+        }
+    }
+}
+
+/**
+ * Report text with its citations: each [n] is set small in cyan, and a tap on it opens that source. Without
+ * citations it's ordinary body text.
+ */
+@Composable
+fun Cited(text: String, cites: List<String>, size: Int = 16) {
+    val marks = Regex("\\[(\\d{1,2})]")
+    if (cites.isEmpty() || !marks.containsMatchIn(text)) { Body(text, Holo.text, size); return }
+    val ctx = LocalContext.current
+    val styled = remember(text, cites) {
+        buildAnnotatedString {
+            var last = 0
+            marks.findAll(text).forEach { mt ->
+                append(text.substring(last, mt.range.first).trimEnd())
+                val n = mt.groupValues[1].toInt()
+                val url = cites.getOrNull(n - 1).orEmpty()
+                if (url.isNotBlank()) pushStringAnnotation("cite", url)
+                withStyle(SpanStyle(color = Holo.cyan, fontSize = (size - 5).sp, fontWeight = FontWeight.SemiBold, baselineShift = BaselineShift.Superscript)) {
+                    append(" $n")
+                }
+                if (url.isNotBlank()) pop()
+                last = mt.range.last + 1
+            }
+            append(text.substring(last))
+        }
+    }
+    ClickableText(styled, style = TextStyle(color = Holo.text, fontFamily = Holo.sans, fontSize = (size - 1).sp, lineHeight = (size + 5).sp,
+        letterSpacing = (-0.1).sp)) { off ->
+        styled.getStringAnnotations("cite", off, off).firstOrNull()?.let { a ->
+            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.item)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         }
     }
 }

@@ -19,6 +19,10 @@ data class ResearchJob(
     val summary: String = "",
     val error: String = "",
     val report: JSONObject? = null,
+    /** The questions it set out to answer, the one it's on, and the last few pages it read. */
+    val plan: List<String> = emptyList(),
+    val step: Int = 0,
+    val recent: List<Pair<String, String>> = emptyList(),
 ) {
     val working get() = state == "working"
 
@@ -31,6 +35,10 @@ data class ResearchJob(
             sources = o.optInt("sources", 0), blocks = o.optInt("blocks", 0),
             title = o.optString("title"), summary = o.optString("summary"), error = o.optString("error"),
             report = o.optJSONObject("report"),
+            plan = o.optJSONArray("plan")?.let { p -> (0 until p.length()).map { p.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
+            step = o.optInt("step", 0),
+            recent = o.optJSONArray("recent")?.let { r -> (0 until r.length()).mapNotNull { i ->
+                r.optJSONObject(i)?.let { it.optString("title") to it.optString("url") } } } ?: emptyList(),
         )
     }
 }
@@ -91,6 +99,25 @@ object Research {
 
     fun isResearch(spec: JSONObject) = jobOf(spec) != null
 
+    /** The report's sources in order, so a citation [n] can open the nth. */
+    fun sourceUrls(spec: JSONObject): List<String> {
+        val arr = spec.optJSONArray("blocks") ?: return emptyList()
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.takeIf { it.optString("type") == "sources" }?.let { b ->
+            val items = b.optJSONArray("items") ?: return emptyList()
+            return (0 until items.length()).map { Face.webUrl(items.optJSONObject(it)?.optString("url")).orEmpty() }
+        }
+        return emptyList()
+    }
+
+    /** How long the job took, from its block: "4:12". Blank if it can't tell. */
+    fun took(job: JSONObject): String {
+        val started = job.optLong("started"); val updated = job.optLong("updated")
+        return if (started > 0 && updated > started) elapsed(updated - started) else ""
+    }
+
+    /** The short stage names the stepper shows under its dots. */
+    val SHORT = listOf("Plan", "Search", "Read", "Build", "Done")
+
     /** The face with its job block changed by [f]; the report under it stays as it is. */
     fun withJob(spec: JSONObject, f: (JSONObject) -> Unit): JSONObject {
         val o = JSONObject(spec.toString())
@@ -102,6 +129,8 @@ object Research {
     fun applyProgress(spec: JSONObject, j: ResearchJob, now: Long): JSONObject = withJob(spec) { b ->
         b.put("job", j.id).put("state", if (j.state == "done") "working" else j.state).put("stage", if (j.state == "done") STAGES[3] else j.stage)
             .put("sources", j.sources).put("blocks", j.blocks).put("error", j.error).put("updated", now)
+            .put("plan", JSONArray().apply { j.plan.take(6).forEach { put(it) } }).put("step", j.step)
+            .put("recent", JSONArray().apply { j.recent.takeLast(5).forEach { (t, u) -> put(JSONObject().put("title", t).put("url", u)) } })
     }
 
     /**
@@ -129,7 +158,7 @@ object Research {
         val job = jobOf(spec) ?: jobBlock(j.topic)
         job.put("job", j.id).put("done_job", j.id).put("state", "done").put("stage", STAGES.last())
             .put("sources", sourcesIn(j)).put("blocks", j.blocks).put("error", "").put("follow", "").put("last_follow", "")
-            .put("updated", now).put("nudge", "").put("seen", false)
+            .put("updated", now).put("nudge", "").put("seen", false).put("recent", JSONArray()).put("step", 0)
         return JSONObject(spec.toString()).put("blocks", JSONArray().put(job).apply { reportBlocks(j).forEach { put(it) } })
     }
 

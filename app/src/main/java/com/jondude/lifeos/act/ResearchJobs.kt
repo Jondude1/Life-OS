@@ -60,6 +60,7 @@ object ResearchJobs {
         edit(madeId) { s -> Research.withJob(s) {
             it.put("state", "working").put("stage", Research.STAGES.first()).put("follow", ask.trim().take(300))
                 .put("sources", 0).put("blocks", 0).put("error", "").put("started", System.currentTimeMillis()).put("nudge", "")
+                .put("plan", org.json.JSONArray()).put("recent", org.json.JSONArray()).put("step", 0)
         } }
         send(ctx.applicationContext, madeId, JSONObject().put("follow_up", ask.trim()).put("base", done))
         return true
@@ -78,6 +79,7 @@ object ResearchJobs {
         edit(madeId) { s -> Research.withJob(s) {
             it.put("state", "working").put("stage", Research.STAGES.first()).put("sources", 0).put("blocks", 0)
                 .put("error", "").put("job", "").put("started", System.currentTimeMillis())
+                .put("plan", org.json.JSONArray()).put("recent", org.json.JSONArray()).put("step", 0)
         } }
         send(ctx.applicationContext, madeId, JSONObject().put("topic", job.optString("topic").ifBlank { m.title }))
     }

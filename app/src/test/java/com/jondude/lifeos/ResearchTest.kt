@@ -130,4 +130,27 @@ class ResearchTest {
         assertTrue(line.contains("never refuse"))
         assertTrue(Presence.lateLine(now, emptyList(), reportsTonight = 3).contains("started 3 research reports tonight"))
     }
+
+    @Test fun whileItWorksTheFaceShowsThePlanAndWhatItJustRead() {
+        val o = JSONObject("""{"job_id":"r1","topic":"bird cameras","state":"working","stage":"Reading","sources":4,
+            "plan":["Which cameras work on Wi-Fi?","How long do batteries last?"],"step":1,
+            "recent":[{"title":"Guide","url":"https://example.com/guide"},{"title":"Bad","url":"javascript:alert(1)"}]}""")
+        val j = ResearchJob.from(o)
+        assertEquals(2, j.plan.size); assertEquals(1, j.step); assertEquals(2, j.recent.size)
+        val spec = Research.applyProgress(Research.startSpec("bird cameras", 1000L), j, 2000L)
+        // Checked like anything the workshop makes: a link that isn't a web page never reaches the face.
+        val block = Face.spec(spec).blocks.first { it.type == "research" }.args
+        assertEquals(2, block.getJSONArray("plan").length())
+        assertEquals(1, block.getInt("step"))
+        assertEquals(1, block.getJSONArray("recent").length())
+        assertEquals("https://example.com/guide", block.getJSONArray("recent").getJSONObject(0).getString("url"))
+        // Once the report is in, the live parts clear and the time it took can be read off.
+        val done = Research.reportSpec(spec, ResearchJob.from(JSONObject("""{"job_id":"r1","topic":"bird cameras","state":"done",
+            "report":{"title":"Bird cameras","summary":"Two work well [1].","blocks":[{"type":"text","text":"Camera A [1]"},
+            {"type":"sources","items":[{"title":"Guide","url":"https://example.com/guide"}]}]}}""")), 1000L + 252_000L)
+        val jb = Research.jobOf(done)!!
+        assertEquals(0, jb.getJSONArray("recent").length())
+        assertEquals("4:12", Research.took(jb))
+        assertEquals(listOf("https://example.com/guide"), Research.sourceUrls(done))
+    }
 }

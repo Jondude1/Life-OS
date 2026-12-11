@@ -189,6 +189,9 @@ def test_a_research_job_reports_progress_and_ends_with_a_report(research, monkey
     types = [b["type"] for b in rep["blocks"]]
     assert types == ["text", "chart", "image", "sources"]     # bad image, video and the made-up sources are dropped
     assert j["blocks"] == 4
+    # What a client shows while it works: the plan, how far through it is, and the latest pages read.
+    assert len(j["plan"]) >= 2 and j["step"] == len(j["plan"])
+    assert [s["url"] for s in j["recent"]] == ["https://example.com/review-1", "https://example.com/guide", "https://example.com/review-2"]
     assert rep["blocks"][0]["text"].startswith("- Camera A")
     # The sources block is the pages Hermes read, numbered as the findings cite them.
     assert [s["url"] for s in rep["blocks"][-1]["items"]] == [
@@ -261,6 +264,29 @@ def test_a_follow_up_updates_the_same_report(research, monkeypatch):
     assert any("what about battery life?" in p for p in hermes.prompts)
     assert j["sources"] == 0    # every page it read was already in the report
     assert len(j["report"]["blocks"][-1]["items"]) == 3
+
+
+def test_deskghost_reaches_the_same_jobs_under_its_own_paths(research, monkeypatch):
+    """DeskGhost (ATLAS issue 5) calls /atlas/research and sends a follow-up as the topic with update_of."""
+    hermes = FakeHermes()
+    monkeypatch.setattr(research, "run_hermes", hermes)
+    c = TestClient(research.app)
+    started = c.post("/atlas/research", json={"topic": "bird cameras", "from": "desk"})
+    assert started.status_code == 200 and started.json()["job_id"]
+    first = wait(c, started.json()["job_id"])
+    # The same job, read through either path, and listed for both apps.
+    desk = c.get(f"/atlas/research/{first['job_id']}").json()
+    assert desk["state"] == "done" and desk["report"]["title"] == "Bird cameras"
+    assert isinstance(desk["sources"], int) and isinstance(desk["blocks"], int) and isinstance(desk["started"], float)
+    assert {b["type"] for b in desk["report"]["blocks"]} >= {"text", "sources"}
+    assert first["job_id"] in [j["job_id"] for j in c.get("/atlas/research?limit=10").json()["jobs"]]
+    # DeskGhost's follow-up: the ask is the topic, update_of names the report.
+    r = c.post("/atlas/research", json={"topic": "what about battery life?", "from": "desk",
+                                        "update_of": first["job_id"], "parent_topic": "bird cameras"}).json()
+    assert r["topic"] == "bird cameras" and r["follow_up"] == "what about battery life?" and r["base"] == first["job_id"]
+    assert wait(c, r["job_id"])["state"] == "done"
+    assert c.post("/atlas/research", json={"topic": "x", "update_of": "gone"}).status_code == 404
+    assert c.post(f"/atlas/research/{r['job_id']}/cancel").json()["state"] == "done"
 
 
 def test_jobs_survive_a_restart_and_an_unfinished_one_says_why(research, monkeypatch):

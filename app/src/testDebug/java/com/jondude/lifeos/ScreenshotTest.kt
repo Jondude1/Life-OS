@@ -442,7 +442,12 @@ class ScreenshotTest {
     private fun researchWorking(): String {
         val started = System.currentTimeMillis() - 94_000
         val spec = Research.startSpec(topic, started)
-        val job = ResearchJob(id = "r-sample", topic = topic, stage = "Reading", sources = 7, blocks = 0)
+        val job = ResearchJob(id = "r-sample", topic = topic, stage = "Reading", sources = 7, blocks = 0,
+            plan = listOf("What does each cost to run in a typical year?", "How well do heat pumps cope with long cold spells?",
+                "What do the two cost to put in?", "Which rebates are there for heat pumps?"),
+            step = 2,
+            recent = listOf("Heat pump buying guide" to "https://example.org/buying-guide", "Cold-climate performance" to "https://example.org/cold-climate",
+                "Running costs compared" to "https://example.com/running-costs"))
         return Workshop.make(Kind.FACE, topic, Research.applyProgress(spec, job, System.currentTimeMillis()), source = "research").first.id
     }
 
@@ -465,7 +470,8 @@ class ScreenshotTest {
         return Workshop.make(Kind.FACE, "Heat pump or gas furnace", done, source = "research").first.id
     }
 
-    @Test fun researchWorkingFace() { val id = researchWorking(); shot("12-research-working") { MadeScreen(id, {}, {}, gl = false) } }
+    @Test @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
+    fun researchWorkingFace() { val id = researchWorking(); shot("12-research-working") { MadeScreen(id, {}, {}, gl = false) } }
 
     @Test @Config(qualifiers = "w393dp-h1600dp-xxhdpi")
     fun researchReport() { val id = researchDone(); shot("12b-research-report") { MadeScreen(id, {}, {}, gl = false) } }
@@ -479,4 +485,7 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
     fun tabletResearch() { val id = researchDone(); shot("12d-tablet-research") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletResearchWorking() { val id = researchWorking(); shot("12e-tablet-research-working") { MadeScreen(id, {}, {}, gl = false) } }
 }

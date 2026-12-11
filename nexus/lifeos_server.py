@@ -397,6 +397,10 @@ def _load_jobs() -> None:
 def _view(job: dict, full: bool = True) -> dict:
     v = {k: job.get(k) for k in ("id", "topic", "follow_up", "base", "title", "state", "stage", "sources", "blocks",
                                   "summary", "error", "note", "started", "updated", "finished")}
+    # What a client shows while it works: the plan, the step it's on, and the last few pages it read.
+    v["plan"] = list(job.get("plan") or [])
+    v["step"] = int(job.get("step") or 0)
+    v["recent"] = list(job.get("recent") or [])
     v["job_id"] = job["id"]
     v["stages"] = STAGES
     if full:
@@ -648,7 +652,7 @@ def _do_work(jid: str) -> None:
     _set(jid, stage="Planning")
     plan = _plan(jid, topic, follow_up, prior)
     title = (prior or {}).get("title") or plan["title"] or topic[:60]
-    _set(jid, title=title, stage="Searching")
+    _set(jid, title=title, stage="Searching", plan=plan["questions"], step=0)
 
     # Sources keep their numbers across a follow-up, so the report's citations stay right.
     sources = []
@@ -658,7 +662,10 @@ def _do_work(jid: str) -> None:
                 sources = [dict(s) for s in b.get("items", [])]
     findings = []
     read = 0
-    for q in plan["questions"]:
+    recent = []
+    for i, q in enumerate(plan["questions"]):
+        if i:
+            _set(jid, stage="Searching", step=i)
         got = _look_up(jid, topic, q)
         mapping = {}
         for n, s in enumerate(got["sources"], 1):
@@ -667,10 +674,11 @@ def _do_work(jid: str) -> None:
                 sources.append(s)
                 have = len(sources)
                 read += 1
+                recent = (recent + [{"title": s["title"], "url": s["url"]}])[-5:]
             mapping[n] = have
         if got["findings"]:
             findings.append(f"Q: {q}\n{_renumber(got['findings'], mapping)}")
-        _set(jid, stage="Reading", sources=read)
+        _set(jid, stage="Reading", sources=read, recent=recent, step=i + 1)
     if not sources:
         raise WorkerError("Hermes couldn't find anything it could back up with a source. Try asking it a different way.")
 
@@ -716,9 +724,13 @@ def _do_work(jid: str) -> None:
 
 
 class ResearchBody(BaseModel):
+    """What a client sends to start research. Life OS sends follow_up and base; DeskGhost sends a follow-up as the
+    topic with update_of naming the report it updates. Both mean the same thing here."""
     topic: str = ""
     follow_up: str = ""
     base: str = ""
+    update_of: str = ""
+    parent_topic: str = ""
 
 
 def _start_job(topic: str, follow_up: str = "", base: str = "") -> dict:
@@ -738,13 +750,20 @@ def _start_job(topic: str, follow_up: str = "", base: str = "") -> dict:
     return job
 
 
+# Every route also answers under /atlas/research, the path DeskGhost and other ATLAS clients use, so one service
+# serves them all with the same jobs and the same reports.
 @app.post("/research", dependencies=[Depends(require_token)])
+@app.post("/atlas/research", dependencies=[Depends(require_token)], include_in_schema=False)
 def research_start(body: ResearchBody):
     """Starts a research job. A follow_up with base set updates that job's report as a new job."""
     topic, follow_up = body.topic.strip()[:500], body.follow_up.strip()[:500]
+    base_id = body.base.strip() or body.update_of.strip()
+    if body.update_of.strip() and not follow_up:
+        # DeskGhost's shape: the topic it sends is the follow-up ask; the report's own topic stays the topic.
+        follow_up, topic = topic, ""
     base = None
-    if body.base.strip():
-        base = _jobs.get(body.base.strip())
+    if base_id:
+        base = _jobs.get(base_id)
         if base is None:
             raise HTTPException(status_code=404, detail="That report isn't on Nexus any more.")
         topic = topic or base["topic"]
@@ -756,12 +775,14 @@ def research_start(body: ResearchBody):
 
 
 @app.get("/research", dependencies=[Depends(require_token)])
+@app.get("/atlas/research", dependencies=[Depends(require_token)], include_in_schema=False)
 def research_list(limit: int = 50):
     jobs = sorted(_jobs.values(), key=lambda j: j.get("updated") or 0, reverse=True)[:max(1, min(limit, MAX_JOBS_KEPT))]
     return {"jobs": [_view(j, full=False) for j in jobs]}
 
 
 @app.get("/research/{job_id}", dependencies=[Depends(require_token)])
+@app.get("/atlas/research/{job_id}", dependencies=[Depends(require_token)], include_in_schema=False)
 def research_get(job_id: str):
     job = _jobs.get(job_id)
     if job is None:
@@ -770,6 +791,7 @@ def research_get(job_id: str):
 
 
 @app.post("/research/{job_id}/cancel", dependencies=[Depends(require_token)])
+@app.post("/atlas/research/{job_id}/cancel", dependencies=[Depends(require_token)], include_in_schema=False)
 def research_cancel(job_id: str):
     with _jobs_lock:
         job = _jobs.get(job_id)

@@ -228,6 +228,13 @@ object Face {
                 for (k in listOf("sources", "blocks")) a.put(k, b.optInt(k, 0).coerceAtLeast(0))
                 for (k in listOf("started", "updated")) a.put(k, b.optLong(k, 0L))
                 if (b.has("seen")) a.put("seen", b.optBoolean("seen", true))
+                // What it's doing right now: the plan it made, how far through it is, and the last pages it read.
+                a.put("plan", JSONArray().apply { b.optJSONArray("plan")?.let { p -> for (i in 0 until minOf(p.length(), 6)) p.optString(i).trim().takeIf { it.isNotBlank() }?.let { put(it.take(200)) } } })
+                a.put("step", b.optInt("step", 0).coerceAtLeast(0))
+                a.put("recent", JSONArray().apply {
+                    b.optJSONArray("recent")?.let { r -> for (i in 0 until minOf(r.length(), 5)) r.optJSONObject(i)?.let { o ->
+                        webUrl(o.optString("url"))?.let { u -> put(JSONObject().put("title", o.optString("title").ifBlank { u }.take(160)).put("url", u)) } } }
+                })
             }
             "sources" -> a.put("items", JSONArray().apply {
                 items(b).forEach { (it, s) ->

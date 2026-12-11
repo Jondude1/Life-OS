@@ -363,6 +363,15 @@ private fun AtWork(made: List<com.jondude.lifeos.make.Made>, open: (String) -> U
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(if (st == "working") "Researching · ${j.optString("stage")} · ${j.optInt("sources")} sources read"
                         else "Report ready · ${j.optInt("sources")} sources", color = Holo.text2, fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1)
+                    if (st == "working") {
+                        // How far through it is, at a glance.
+                        val at = com.jondude.lifeos.make.Research.stageIndex(j.optString("stage"))
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            com.jondude.lifeos.make.Research.STAGES.indices.forEach { i ->
+                                Box(Modifier.weight(1f).height(3.dp).background(when { i < at -> Holo.cyan; i == at -> Holo.cyan.copy(alpha = pulse); else -> Holo.fill }, CircleShape))
+                            }
+                        }
+                    }
                 }
                 Text("›", color = Holo.text3, fontSize = 18.sp)
             }
