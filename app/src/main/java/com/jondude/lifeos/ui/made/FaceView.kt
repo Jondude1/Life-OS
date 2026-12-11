@@ -106,16 +106,21 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
             val b = spec.blocks[i]
             FaceBlockView(m, i, b, onAsk, faded = !research && tidyState == "offer" && Refine.faded(b, use, now)) { onUse(b.key) }
         }
-        // The job sits across the top; the report under it can spread into columns.
-        val first = if (research) 1 else 0
-        if (research) blockView(0)
-        if (twoCol && spec.blocks.size - first > 1) {
-            val (a, b) = split(spec.blocks.drop(first)).let { (x, y) -> x.map { it + first } to y.map { it + first } }
+        // A report reads top to bottom: the job and the summary across the top, the sources across the bottom,
+        // and what's between can spread into columns on a tablet.
+        val all = spec.blocks.indices.toList()
+        val lead = if (!research) emptyList() else all.take(if (spec.blocks.getOrNull(1)?.let { it.type == "text" && it.title.isBlank() } == true) 2 else 1)
+        val tail = if (!research) emptyList() else all.filter { it !in lead && spec.blocks[it].type == "sources" }
+        val middle = all.filter { it !in lead && it !in tail }
+        lead.forEach { i -> blockView(i) }
+        if (twoCol && middle.size > 1) {
+            val (a, b) = split(middle.map { spec.blocks[it] }).let { (x, y) -> x.map { middle[it] } to y.map { middle[it] } }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { a.forEach { i -> blockView(i) } }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { b.forEach { i -> blockView(i) } }
             }
-        } else (first until spec.blocks.size).forEach { i -> blockView(i) }
+        } else middle.forEach { i -> blockView(i) }
+        tail.forEach { i -> blockView(i) }
         Spacer(Modifier.height(28.dp))
     }
 }
@@ -213,7 +218,19 @@ private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit
 @Composable
 private fun DocInline(text: String) {
     if (text.isBlank()) return
-    Body(text.replace(Regex("^#+\\s*", RegexOption.MULTILINE), "").replace("**", ""), Holo.text, 16)
+    val clean = text.replace(Regex("^#+\\s*", RegexOption.MULTILINE), "").replace("**", "")
+    val bullet = Regex("^\\s*[-*•]\\s+")
+    if (clean.lines().none { bullet.containsMatchIn(it) }) { Body(clean, Holo.text, 16); return }
+    // A list reads as a list: a dot and a hanging indent for each point, plain lines as they are.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        clean.lines().filter { it.isNotBlank() }.forEach { line ->
+            if (bullet.containsMatchIn(line)) Row {
+                Box(Modifier.padding(top = 9.dp).size(5.dp).background(Holo.cyan, CircleShape))
+                Spacer(Modifier.width(12.dp))
+                Body(line.replaceFirst(bullet, ""), Holo.text, 16)
+            } else Body(line, Holo.text, 16)
+        }
+    }
 }
 
 // ── Held blocks ─────────────────────────────────────────────────────────────

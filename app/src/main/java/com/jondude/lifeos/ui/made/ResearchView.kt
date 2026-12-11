@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -45,11 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jondude.lifeos.act.ResearchJobs
-import com.jondude.lifeos.make.ChartSpec
 import com.jondude.lifeos.make.FaceBlock
 import com.jondude.lifeos.make.Made
 import com.jondude.lifeos.make.Research
-import com.jondude.lifeos.make.Series
 import com.jondude.lifeos.ui.Body
 import com.jondude.lifeos.ui.Holo
 import com.jondude.lifeos.ui.HoloButton
@@ -194,15 +196,54 @@ fun SourcesBlock(b: FaceBlock) {
 
 private fun host(url: String) = Regex("^https?://(?:www\\.)?([^/?#]+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1) ?: url
 
-/** A chart from the report: the figures it found, drawn the same way as any chart Atlas makes. */
+/**
+ * A chart from the report, sized for reading inside a report: a bar per label with its value for a comparison,
+ * or a line with its first and last points for a trend. The full chart view is for charts opened on their own.
+ */
 @Composable
 fun ReportChart(b: FaceBlock) {
-    val spec = remember(b.args.toString()) {
-        val l = b.args.optJSONArray("labels"); val v = b.args.optJSONArray("values")
-        if (l == null || v == null) null else ChartSpec(b.args.optString("kind", "bar"), (0 until l.length()).map { l.optString(it) },
-            listOf(Series(b.title.ifBlank { "Value" }, (0 until v.length()).map { v.optDouble(it) })), b.args.optString("unit"))
-    } ?: return
-    ChartView(spec, Modifier.fillMaxWidth().height(220.dp))
+    val l = b.args.optJSONArray("labels") ?: return
+    val v = b.args.optJSONArray("values") ?: return
+    val n = minOf(l.length(), v.length())
+    if (n < 2) return
+    val labels = (0 until n).map { l.optString(it) }
+    val values = (0 until n).map { v.optDouble(it).takeIf { d -> d.isFinite() } ?: 0.0 }
+    val unit = b.args.optString("unit")
+    if (b.args.optString("kind") == "line") {
+        val lo = values.min(); val hi = values.max(); val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val step = size.width / (n - 1)
+            val path = Path()
+            values.forEachIndexed { i, d ->
+                val x = i * step; val y = size.height - ((d - lo) / span * (size.height - 12f)).toFloat() - 6f
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, Holo.cyan, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Body("${labels.first()}: ${withUnit(compact(values.first()), unit)}", Holo.text2, 13)
+            Spacer(Modifier.weight(1f))
+            Body("${labels.last()}: ${withUnit(compact(values.last()), unit)}", Holo.text, 13, weight = FontWeight.SemiBold)
+        }
+        return
+    }
+    val top = values.maxOf { kotlin.math.abs(it) }.takeIf { it > 0 } ?: 1.0
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        labels.forEachIndexed { i, label ->
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Holo.text2, fontFamily = Holo.sans, fontSize = 14.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(withUnit(compact(values[i]), unit), color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.fillMaxWidth().height(8.dp).background(Holo.fill, RoundedCornerShape(4.dp))) {
+                    Box(Modifier.fillMaxWidth((kotlin.math.abs(values[i]) / top).toFloat().coerceIn(0.02f, 1f)).height(8.dp)
+                        .background(if (i == values.indexOf(values.maxOrNull())) Holo.cyan else Holo.cyan.copy(alpha = 0.55f), RoundedCornerShape(4.dp)))
+                }
+            }
+        }
+    }
 }
 
 /** A picture from a source page. It loads over the network; if it can't, the caption and the link stay. */
