@@ -3,6 +3,7 @@ package com.jondude.lifeos.brain
 import android.content.Context
 import com.jondude.lifeos.act.Home
 import com.jondude.lifeos.act.Jobs
+import com.jondude.lifeos.act.ResearchJobs
 import com.jondude.lifeos.act.Phone
 import com.jondude.lifeos.act.Reminders
 import com.jondude.lifeos.core.ActionRecord
@@ -113,7 +114,16 @@ object Actions {
                 if (at == null || !Reminders.set(ctx, id, a.optString("text"), at)) Outcome(ok = false, note = "bad or past time")
                 else Outcome("remind:$id")
             }
-            "research" -> { Jobs.research(ctx, a.optString("topic")); Outcome(note = "running on Nexus") }
+            "research" -> {
+                // A research face opens with the job already working on Nexus; it becomes the report when it lands.
+                val topic = a.optString("topic").trim()
+                if (topic.isBlank()) Outcome(ok = false, note = "no topic")
+                else {
+                    val (m, _) = ResearchJobs.start(ctx, topic)
+                    Workshop.present(m.id)
+                    Outcome(note = "research face open, running on Nexus")
+                }
+            }
             "make" -> make(ctx, a)
             "show_made" -> {
                 val m = Workshop.find(a.optString("title").ifBlank { a.optString("id") })

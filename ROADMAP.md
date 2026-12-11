@@ -20,6 +20,11 @@ itself to a phone or a tablet on its own. Faces now refine themselves from use, 
 a custom block and their own records, and are offered (never built unasked) when a need
 keeps coming back.
 
+Research landed next (issue #2, 2026-12-11): a look-it-up ask opens a Research face that
+shows Atlas working (stage, sources read, blocks built, clock, Cancel) and then becomes a
+visual report with numbered sources. The job runs in one research service on Nexus
+(`/research` in `nexus/lifeos_server.py`, port 8766) that DeskGhost can share.
+
 ## Phase 1 — Make it Jon's (in flight, 2026-12-09)
 Pillars: all. First-run seed of Jon's real compass, energy log, roles, people, goals,
 habits, ideas and remembered facts (fills empty collections only, never overwrites); the
@@ -85,6 +90,24 @@ done, what follows is built by the app itself, as faces, when Jon asks for it.
 **Verified by:** green CI (unit tests for collections, refining, offers and the custom
 block's limits; phone and tablet screenshots of a records face, a tidy offer and the Core
 offer card); then Jon's use, which no build can check. Phase 2 is then complete.
+
+## Research face (issue #2, landed 2026-12-11)
+
+Pillar: The Face. Ask, watch, get a report you can look at, with Atlas felt as a presence
+that is working for Jon rather than a chat box that answers.
+**Done when:** a look-it-up ask opens the face within a second; stage, counters and clock
+move; Cancel says so in plain words; the face becomes a report whose factual sections trace
+to numbered sources; closing the app mid-job and reopening the face picks the job back up;
+a second device gets the report; a follow-up updates it in place; Nexus unreachable or a
+worker failure reads as plain words with Retry; a report that fails checks falls back to a
+text block with the summary. Core shows what Atlas is working on. Late at night, after a
+run of asks, Atlas notices once, kindly, and keeps working.
+**Verified by:** green CI (server tests for jobs, progress, cancel, fallback, follow-ups and
+restarts; app tests for routing, the report's checks and fallback, and the late-night line;
+phone and tablet screenshots of the face working, the report, and Core's at-work strip);
+then Jon's use with Hermes on Nexus, which no build can check.
+**Still open:** research Atlas starts on its own; a face offered after repeated research
+on one subject; video in reports.
 
 ## After Phase 2: what the app builds for itself
 

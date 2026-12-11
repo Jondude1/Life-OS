@@ -17,15 +17,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-/** Background jobs handed to Hermes on Nexus. The answer lands in the chat and as a notification. */
+/** Background jobs handed to Hermes on Nexus. The answer lands in the chat and as a notification. Research has its own: [ResearchJobs]. */
 object Jobs {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** How many Hermes jobs are out right now, for the HUD. */
     val running = MutableStateFlow(0)
 
-    fun research(ctx: Context, topic: String) = run(ctx, "Research", topic,
-        "Research this for Jon and report back in plain spoken English, at most 150 words, with the key facts and " +
-            "where they came from. Only look things up; do not change, send, buy or install anything.\n\nTopic: $topic")
+    // Research is a tracked job with its own face now: see ResearchJobs.
 
     fun job(ctx: Context, task: String) = run(ctx, "Hermes job", task,
         "Jon approved this job from his Life OS app. Do it, then report back in at most 120 words what you did and what came of it. " +
@@ -106,7 +104,7 @@ object Jobs {
             return
         }
         val app = ctx.applicationContext
-        val feed = Feed.start(if (kind == "Research") "HERMES.RESEARCH" else "HERMES.JOB", what, "run")
+        val feed = Feed.start("HERMES.JOB", what, "run")
         running.value++
         scope.launch {
             val text = try {

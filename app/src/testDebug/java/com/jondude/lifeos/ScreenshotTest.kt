@@ -67,6 +67,9 @@ import com.jondude.lifeos.make.Collections
 import com.jondude.lifeos.make.FaceUse
 import com.jondude.lifeos.make.Offer
 import com.jondude.lifeos.make.Refine
+import com.jondude.lifeos.make.Research
+import com.jondude.lifeos.make.ResearchJob
+import com.jondude.lifeos.act.ResearchJobs
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -116,6 +119,7 @@ class ScreenshotTest {
         Feed.note("CALENDAR.ADD", "Recruiter call", "wait")
         Store.collections.replaceAll(emptyList()); Store.records.replaceAll(emptyList())
         Store.faceUse.replaceAll(emptyList()); Store.offers.replaceAll(emptyList())
+        ResearchJobs.watching = false
         seedMade()
         seedLife()
     }
@@ -429,4 +433,50 @@ class ScreenshotTest {
         val ctl = AtlasControl(rule.activity)
         shot("9f-door-offer") { AtlasScreen(ctl, 0) }
     }
+
+    // ---------- The Research face: watch Atlas work, then the report ----------
+
+    private val topic = "Compare heat pumps and gas furnaces for a small house"
+
+    /** A research face part way through: reading sources, with the counters and clock moving. Sample data only. */
+    private fun researchWorking(): String {
+        val started = System.currentTimeMillis() - 94_000
+        val spec = Research.startSpec(topic, started)
+        val job = ResearchJob(id = "r-sample", topic = topic, stage = "Reading", sources = 7, blocks = 0)
+        return Workshop.make(Kind.FACE, topic, Research.applyProgress(spec, job, System.currentTimeMillis()), source = "research").first.id
+    }
+
+    /** The same face once the report is in: summary, key points, a chart, and the sources. Sample data only. */
+    private fun researchDone(): String {
+        val spec = Research.startSpec(topic, System.currentTimeMillis() - 260_000)
+        val report = JSONObject("""{"title":"Heat pump or gas furnace","summary":"For a small, well-sealed house a heat pump usually costs less to run and also cools in summer. Gas still wins on upfront cost and in long, very cold spells.",
+          "blocks":[
+            {"type":"points","title":"What matters","items":["A heat pump moves heat instead of burning fuel, so it typically uses a third to half the energy [1]",
+              "In long spells well below freezing, a cold-climate model or a backup heater keeps it comfortable [2]",
+              "A furnace is cheaper to put in, but needs a separate air conditioner for summer [3]",
+              "Rebates can cover a large part of a heat pump's installed price; check what your area offers [4]"]},
+            {"type":"chart","title":"Typical yearly running cost (sample figures)","kind":"bar","unit":"$","labels":["Heat pump","Gas furnace","Electric baseboard"],"values":[780,1040,1620]},
+            {"type":"numbers","title":"At a glance","items":[{"label":"Installed, heat pump","value":"9,000–14,000","unit":"$"},{"label":"Installed, furnace + AC","value":"7,000–11,000","unit":"$"},{"label":"Lifespan","value":"15–20","unit":"yrs"}]},
+            {"type":"sources","items":[{"title":"How heat pumps work","url":"https://example.org/heat-pumps"},{"title":"Cold-climate performance","url":"https://example.org/cold-climate"},
+              {"title":"Furnace and AC costs","url":"https://example.com/furnace-costs"},{"title":"Home energy rebates","url":"https://example.net/rebates"}]}]}""")
+        val job = ResearchJob(id = "r-sample", topic = topic, state = "done", stage = "Done", sources = 4, blocks = 4,
+            title = report.optString("title"), summary = report.optString("summary"), report = report)
+        val done = Research.reportSpec(spec, job, System.currentTimeMillis() - 60_000)
+        return Workshop.make(Kind.FACE, "Heat pump or gas furnace", done, source = "research").first.id
+    }
+
+    @Test fun researchWorkingFace() { val id = researchWorking(); shot("12-research-working") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test @Config(qualifiers = "w393dp-h1600dp-xxhdpi")
+    fun researchReport() { val id = researchDone(); shot("12b-research-report") { MadeScreen(id, {}, {}, gl = false) } }
+
+    @Test fun researchAtWork() {
+        researchWorking(); researchDone()
+        Store.chat.replaceAll(emptyList())
+        val ctl = AtlasControl(rule.activity)
+        shot("12c-research-core") { AtlasScreen(ctl, 0) }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletResearch() { val id = researchDone(); shot("12d-tablet-research") { MadeScreen(id, {}, {}, gl = false) } }
 }

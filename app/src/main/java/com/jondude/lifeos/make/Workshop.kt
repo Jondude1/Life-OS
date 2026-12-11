@@ -120,6 +120,7 @@ object Workshop {
 
     fun remove(id: String) {
         val m = Store.made.get(id)
+        m?.takeIf { it.kind == Kind.FACE && Research.isResearch(it.specJson) }?.let { com.jondude.lifeos.act.ResearchJobs.forget(it) }
         Store.made.remove(id)
         File(dir, "$id.prev.json").delete()
         m?.let { Specs.model(it.specJson).meshFile.takeIf { f -> f.isNotBlank() }?.let { f -> File(dir, f).delete() } }

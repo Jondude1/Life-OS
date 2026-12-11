@@ -84,7 +84,9 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
     val now = remember(m.id) { System.currentTimeMillis() }
     val use = remember(m.id) { FaceOps.opened(m); FaceOps.use(m.id) }
     var tidyState by remember(m.id) { mutableStateOf("offer") }
-    val tidy = remember(m.id) { Refine.proposal(spec, use, now) }
+    // A research face is a report: it doesn't get tidied or folded, it gets updated.
+    val research = spec.blocks.firstOrNull()?.type == "research"
+    val tidy = remember(m.id) { if (research) null else Refine.proposal(spec, use, now) }
     val onUse: (String) -> Unit = { key -> Store.made.get(m.id)?.let { FaceOps.touched(it, key) } }
     // On a wide tablet the face spreads into two columns; on a phone it's one tidy stack.
     val twoCol = com.jondude.lifeos.ui.wide()
@@ -102,15 +104,18 @@ fun FaceView(m: Made, onAsk: (String) -> Unit) {
         if (tidy != null && tidyState != "gone") TidyCard(m, tidy, tidyState) { tidyState = it }
         val blockView: @Composable (Int) -> Unit = { i ->
             val b = spec.blocks[i]
-            FaceBlockView(m, i, b, onAsk, faded = tidyState == "offer" && Refine.faded(b, use, now)) { onUse(b.key) }
+            FaceBlockView(m, i, b, onAsk, faded = !research && tidyState == "offer" && Refine.faded(b, use, now)) { onUse(b.key) }
         }
-        if (twoCol && spec.blocks.size > 1) {
-            val (a, b) = split(spec.blocks)
+        // The job sits across the top; the report under it can spread into columns.
+        val first = if (research) 1 else 0
+        if (research) blockView(0)
+        if (twoCol && spec.blocks.size - first > 1) {
+            val (a, b) = split(spec.blocks.drop(first)).let { (x, y) -> x.map { it + first } to y.map { it + first } }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { a.forEach { i -> blockView(i) } }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { b.forEach { i -> blockView(i) } }
             }
-        } else spec.blocks.indices.forEach { i -> blockView(i) }
+        } else (first until spec.blocks.size).forEach { i -> blockView(i) }
         Spacer(Modifier.height(28.dp))
     }
 }
@@ -149,7 +154,8 @@ private fun split(blocks: List<FaceBlock>): Pair<List<Int>, List<Int>> {
     fun weight(b: FaceBlock) = when (b.type) {
         "text" -> 1 + b.args.optString("text").length / 160
         "checklist", "numbers", "actions" -> 1 + (b.args.optJSONArray("items")?.length() ?: 0) / 2
-        "scratch" -> 3; "compass" -> 4; "custom" -> 1 + b.args.optInt("height", 220) / 100; "collection" -> 4; else -> 3
+        "scratch" -> 3; "compass" -> 4; "custom" -> 1 + b.args.optInt("height", 220) / 100; "collection" -> 4
+        "sources" -> 1 + (b.args.optJSONArray("items")?.length() ?: 0) / 2; else -> 3
     }
     val a = mutableListOf<Int>(); val b = mutableListOf<Int>()
     var wa = 0; var wb = 0
@@ -171,6 +177,7 @@ private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit
         return
     }
     val accent = when (b.type) { "actions" -> Holo.cyan; "numbers" -> Holo.green; "checklist" -> Holo.amber; else -> Holo.hairline }
+    if (b.type == "research") { ResearchBlock(m, b); return }
     if (b.type == "text" && b.title.isBlank()) {
         Box(Modifier.padding(horizontal = 4.dp)) { DocInline(b.args.optString("text")) }
         return
@@ -196,6 +203,9 @@ private fun FaceBlockView(m: Made, i: Int, b: FaceBlock, onAsk: (String) -> Unit
             "made" -> MadeBlock(m, b)
             "collection" -> CollectionBlockView(b, onUse)
             "custom" -> CustomBlockView(m, i, b)
+            "sources" -> SourcesBlock(b)
+            "image" -> ImageBlock(b)
+            "chart" -> ReportChart(b)
         }
     }
 }

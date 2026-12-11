@@ -78,8 +78,12 @@ fun MadeScreen(id: String, onClose: () -> Unit, onAsk: (String) -> Unit, gl: Boo
         return
     }
     var asking by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // On a research face, asking is a follow-up: a new job that updates this report in place.
+    val research = remember(m.spec) { m.kind == Kind.FACE && com.jondude.lifeos.make.Research.isResearch(m.specJson) }
     val ask: (String) -> Unit = { q ->
-        onAsk("About the ${Kind.noun(m.kind)} \"${m.title}\" you made (it's open on my screen): $q")
+        if (!(research && com.jondude.lifeos.act.ResearchJobs.followUp(ctx, m.id, q)))
+            onAsk("About the ${Kind.noun(m.kind)} \"${m.title}\" you made (it's open on my screen): $q")
     }
     val screen = remember(m.spec) { if (m.kind == Kind.FACE) runCatching { com.jondude.lifeos.make.Face.spec(m.specJson).screen }.getOrNull() else null }
     Box(Modifier.fillMaxSize().background(Holo.ground)) {
@@ -174,7 +178,7 @@ private fun AskBar(m: Made, onSend: (String) -> Unit) {
         Kind.CHART -> "Switch to a line chart, add last year…"
         Kind.CHECKLIST -> "Add items, split into sections…"
         Kind.PAGE -> "Change what the page does…"
-        Kind.FACE -> "Add a block, drop one, change what it shows…"
+        Kind.FACE -> if (com.jondude.lifeos.make.Research.isResearch(m.specJson)) "Ask a follow-up to update the report…" else "Add a block, drop one, change what it shows…"
         else -> "Shorten it, add a section, change the tone…"
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

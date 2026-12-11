@@ -43,6 +43,14 @@ Core opens to one question: **What do you need?** Type it, say it, or tap a sugg
 
 **Phone or tablet.** The app works out which it's on from the screen and builds for it, no setting needed. On a tablet screens keep to a readable width and pinned faces sit three across. Atlas is told which screen it's building a face for.
 
+## Research
+
+Ask Atlas to **research**, **look into**, **dig into**, **find out about** or **compare** something, by voice or by typing, and a Research face opens straight away. You can watch Atlas work: the stage (Planning, Searching, Reading, Building the report), how many sources it has read and blocks it has built, and a running clock, with Cancel. Closing the app doesn't stop it; the job runs on Nexus, and the face picks it back up when you open it again. Core shows what Atlas is working on while it works.
+
+When it's done the face becomes the report: a short summary, key points, a chart, pictures or figures where they help, and the numbered sources it read, each one a tap away. If you're not looking at it, you get a notification and one spoken line; the report is never read out in full. Ask a follow-up on the report and the same face is updated in place. Reports live in Hub → Made with everything else Atlas makes, and in the vault under `Life OS/Research/`, so the phone and the tablet see the same ones.
+
+The research runs in the Life OS service on Nexus (`/research` on port 8766), through Hermes, told only to look things up and never to change, send, buy, sign up for or install anything. Anything on your tailnet can use the same service, so DeskGhost can ask for and watch the same reports. If Nexus can't be reached or Hermes fails, the face says so in plain words and offers Retry.
+
 ## The workshop
 
 Atlas can make things and bring them up on screen: spreadsheets, charts, documents, checklists, interactive pages
@@ -123,6 +131,7 @@ Life OS/
   Habits.md                habits with streaks
   Days/<date>.md           top three, habits done, mood, journal and wins
   Reviews/<week>.md        weekly reviews
+  Research/<title>.md      research reports, with their sources
   .backup/                 daily and weekly copies of the phone's data (hidden in Obsidian)
 ```
 

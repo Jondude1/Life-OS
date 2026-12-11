@@ -37,6 +37,13 @@ class AtlasControl(private val act: ComponentActivity) {
         val t = text.trim()
         if (t.isEmpty()) return
         com.jondude.lifeos.core.GuideState.markAsked()
+        // Look-it-up work opens a Research face at once and starts the job on Nexus; he can watch it or leave it.
+        com.jondude.lifeos.make.Research.route(t)?.let { topic ->
+            val (m, nudge) = com.jondude.lifeos.act.ResearchJobs.start(act, topic)
+            com.jondude.lifeos.make.Workshop.showing.value = m.id
+            if (fromVoice || Prefs.speakReplies) Speaker.speak(nudge.ifBlank { "On it. You can watch me work, or leave it with me." })
+            return
+        }
         com.jondude.lifeos.make.FaceOps.recall(t)?.let { m ->
             com.jondude.lifeos.core.Feed.note("WORKSHOP.OPEN", m.title, "ok", "brought back")
             com.jondude.lifeos.make.Workshop.showing.value = m.id

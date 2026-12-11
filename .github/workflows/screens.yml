@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Test the Nexus vault service (sign-in fence and Home Assistant bridge)
+      - name: Test the Nexus service (sign-in fence, Home Assistant bridge, research jobs)
         run: |
           python3 -m venv /tmp/nexus-venv
           /tmp/nexus-venv/bin/pip install -q -r nexus/requirements.txt httpx pytest

@@ -121,7 +121,7 @@ object Tools {
         "media" -> "Media: ${a.optString("action")}"
         "flashlight" -> "Flashlight " + if (a.optBoolean("on", true)) "on" else "off"
         "remind" -> "Reminder at ${a.optString("at").replace('T', ' ')}: ${a.optString("text")}"
-        "research" -> "Research job: ${a.optString("topic")}"
+        "research" -> "Research: ${a.optString("topic")}"
         "home" -> "Home: ${a.optString("command")}"
         "add_event" -> "Add to calendar: ${a.optString("title")} at ${a.optString("start").replace('T', ' ')}"
         "add_task" -> "Add task: ${a.optString("title")}" + a.optString("due").let { if (it.isBlank()) "" else " (due $it)" }
@@ -186,7 +186,7 @@ set_timer {minutes, label}; set_alarm {hour (0-23), minute, label}
 media {action: play, pause, next, previous, volume_up, volume_down}
 flashlight {on: true or false}
 remind {text, at: "YYYY-MM-DDTHH:MM"} - a notification from you at that time
-research {topic} - Hermes researches it in the background; you'll report back when it lands
+research {topic} - opens a Research face at once: Jon watches Hermes on Nexus plan, search and read (sources counted), then the face becomes a visual report with key points, charts, pictures and tap-to-open sources. Use it for look-it-up work (research, look into, find out about, compare); answer plain questions yourself. A follow-up on an open report is asked on the face itself
 home {command} - Home Assistant in plain words ("turn off the office lights"). Locks, doors and alarms wait for his tap.
 
 LIFE (his goals, habits, journal and today's top three; you see a summary of them below every turn):

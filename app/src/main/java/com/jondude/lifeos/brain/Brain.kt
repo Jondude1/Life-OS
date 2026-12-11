@@ -128,6 +128,24 @@ What you know about Jon:
         append(com.jondude.lifeos.make.Workshop.context())
         append(com.jondude.lifeos.make.Collections.context(Store.collections.all, Store.records.all))
         com.jondude.lifeos.make.FaceOps.openOffer()?.let { append("\nA face offer is waiting on Core for: ${it.need.take(120)}\n") }
+        // Research running on Nexus and reports that landed, so Atlas can speak to them like someone who's been doing the work.
+        val research = com.jondude.lifeos.act.ResearchJobs.researchFaces().sortedByDescending { it.updated }.take(4)
+        if (research.isNotEmpty()) {
+            append("\nResearch (each is a face he can open; answer follow-ups by pointing him to ask on the face):\n")
+            research.forEach { m ->
+                val j = com.jondude.lifeos.make.Research.jobOf(m.specJson) ?: return@forEach
+                val st = j.optString("state")
+                append("- ${m.title}: " + when (st) {
+                    "working" -> "working now, ${j.optString("stage")}, ${j.optInt("sources")} sources read"
+                    "done" -> "report ready (${j.optInt("sources")} sources)" + (runCatching { com.jondude.lifeos.make.Face.spec(m.specJson) }.getOrNull()?.blocks
+                        ?.firstOrNull { it.type == "text" }?.args?.optString("text")?.take(200)?.let { ": $it" } ?: "")
+                    else -> st
+                } + "\n")
+            }
+        }
+        val tonight = research.count { now - it.created < 4 * 3_600_000L }
+        com.jondude.lifeos.core.Presence.lateLine(now, Store.chat.all.filter { it.role == "jon" }.map { it.ts }, tonight)
+            .takeIf { it.isNotBlank() }?.let { append("\n$it\n") }
         append("\nScreen: ").append(com.jondude.lifeos.ui.FormFactor.describe()).append("\n")
         append(com.jondude.lifeos.core.Guide.context(com.jondude.lifeos.core.GuideState.on, com.jondude.lifeos.core.GuideState.current()))
         append(Memory.context())

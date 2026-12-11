@@ -44,7 +44,12 @@ object Face {
      * the data it names through a read-only bridge, and acts only through Atlas's own action zones.
      */
     const val CUSTOM = "custom"
-    val TYPES = LIVE + HELD + "screen" + CUSTOM
+    /**
+     * Blocks of a research report: the job itself (its stage and counters while it works), the pages it read,
+     * a picture and a chart. A report face is the job block first, then the report.
+     */
+    val REPORT = setOf("research", "sources", "image", "chart")
+    val TYPES = LIVE + HELD + "screen" + CUSTOM + REPORT
     /** What a custom block may ask to read. Collections are read as "collection:<name>". */
     val READABLE = listOf("top3", "habits", "goals", "people", "roles", "calendar", "tasks", "ideas", "journal", "step", "compass")
 
@@ -91,7 +96,7 @@ object Face {
     }
 
     private val TYPE_ALIASES = mapOf(
-        "text" to listOf("text", "markdown", "heading", "paragraph", "intro", "info", "summary", "callout", "md"),
+        "text" to listOf("text", "markdown", "heading", "paragraph", "intro", "info", "summary", "callout", "md", "points", "key_points", "bullets", "doc", "section"),
         "numbers" to listOf("numbers", "stats", "figures", "metrics", "count", "ledger", "kpi", "kpis", "facts", "fields"),
         "checklist" to listOf("checklist", "todo", "todos", "to_do", "steps", "plan", "list", "tasks_local", "packing"),
         "scratch" to listOf("scratch", "scratchpad", "notes", "note", "pad", "jot", "freeform", "textarea"),
@@ -111,6 +116,10 @@ object Face {
         "journal" to listOf("journal", "mood", "days", "wins"),
         "step" to listOf("step", "weekly_step", "career_step"),
         "made" to listOf("made", "made_things", "files", "attachments", "linked"),
+        "research" to listOf("research", "research_job"),
+        "sources" to listOf("sources", "source_list", "references", "citations", "links"),
+        "image" to listOf("image", "picture", "photo", "img"),
+        "chart" to listOf("chart", "graph", "plot"),
     )
 
     fun blockType(raw: String): String? {
@@ -161,7 +170,10 @@ object Face {
         val a = JSONObject()
         when (type) {
             "text" -> {
+                // Key points arrive as a list of lines; they read as bullets.
+                val points = items(b).mapNotNull { (o, s) -> (o?.optString("text")?.ifBlank { o.optString("label") } ?: s)?.trim()?.takeIf { it.isNotBlank() } }
                 val t = b.optString("text").ifBlank { b.optString("markdown") }.ifBlank { b.optString("body") }.ifBlank { b.optString("content") }
+                    .ifBlank { points.joinToString("\n") { "- ${it.take(400)}" } }
                 if (t.isBlank() && title.isBlank()) return null
                 a.put("text", t.take(4000))
             }
@@ -211,6 +223,33 @@ object Face {
                 b.optString("view").lowercase().takeIf { it in setOf("list", "table") }?.let { a.put("view", it) }
                 if (b.has("limit")) a.put("limit", b.optInt("limit", 8).coerceIn(1, 50))
             }
+            "research" -> {
+                for (k in listOf("job", "done_job", "topic", "state", "stage", "error", "follow", "last_follow", "nudge")) a.put(k, b.optString(k).take(600))
+                for (k in listOf("sources", "blocks")) a.put(k, b.optInt(k, 0).coerceAtLeast(0))
+                for (k in listOf("started", "updated")) a.put(k, b.optLong(k, 0L))
+                if (b.has("seen")) a.put("seen", b.optBoolean("seen", true))
+            }
+            "sources" -> a.put("items", JSONArray().apply {
+                items(b).forEach { (it, s) ->
+                    val url = webUrl(it?.optString("url")?.ifBlank { it.optString("link") } ?: s) ?: return@forEach
+                    put(JSONObject().put("title", (it?.optString("title")?.ifBlank { null } ?: url).take(160)).put("url", url))
+                }
+            })
+            "image" -> {
+                val url = webUrl(b.optString("url").ifBlank { b.optString("src") })?.takeIf { it.startsWith("https://") } ?: return null
+                a.put("url", url).put("caption", b.optString("caption").take(200))
+            }
+            "chart" -> {
+                val labels = b.optJSONArray("labels") ?: return null
+                val values = b.optJSONArray("values") ?: b.optJSONArray("data") ?: return null
+                val n = labels.length()
+                if (n < 2 || n > 20 || values.length() != n) return null
+                val vs = JSONArray()
+                for (i in 0 until n) { val v = values.opt(i); if (v !is Number || !v.toDouble().isFinite()) return null; vs.put(v.toDouble()) }
+                a.put("kind", if (b.optString("kind").ifBlank { b.optString("chart") } == "line") "line" else "bar")
+                    .put("labels", JSONArray().apply { for (i in 0 until n) put(labels.optString(i).take(30)) })
+                    .put("values", vs).put("unit", b.optString("unit").take(12))
+            }
             "screen" -> a.put("name", screenName(b.optString("name").ifBlank { b.optString("screen") }.ifBlank { title }) ?: return null)
             "scratch" -> a.put("text", b.optString("text").take(8000)).put("hint", b.optString("hint").take(80))
             "actions" -> a.put("items", JSONArray().apply {
@@ -234,7 +273,7 @@ object Face {
                 (b.optJSONArray("names") ?: b.optJSONArray("titles"))?.let { a.put(if (type == "made") "titles" else "names", it) }
             }
         }
-        if (type in setOf("numbers", "checklist", "actions") && (a.optJSONArray("items")?.length() ?: 0) == 0) {
+        if (type in setOf("numbers", "checklist", "actions", "sources") && (a.optJSONArray("items")?.length() ?: 0) == 0) {
             if (type == "checklist") a.put("items", JSONArray()) else return null
         }
         return FaceBlock(type, title, a, key)
@@ -255,7 +294,16 @@ object Face {
     /** A plain name for a block that has no title. */
     fun blockName(type: String) = when (type) {
         "checklist" -> "Checklist"; "numbers" -> "Figures"; "scratch" -> "Notes"; "actions" -> "Buttons"; "text" -> "Text"
-        "custom" -> "Custom block"; "collection" -> "Records"; else -> liveName(type)
+        "custom" -> "Custom block"; "collection" -> "Records"; "research" -> "Research"; "sources" -> "Sources"
+        "image" -> "Picture"; "chart" -> "Chart"; else -> liveName(type)
+    }
+
+    /** An http(s) link, or null: a source or a picture never opens anything else. */
+    fun webUrl(raw: String?): String? {
+        val u = raw?.trim().orEmpty()
+        if (u.isEmpty() || u.any { it.isWhitespace() }) return null
+        val m = Regex("^(https?)://([^/?#]+)", RegexOption.IGNORE_CASE).find(u) ?: return null
+        return if (m.groupValues[2].isNotBlank() && !m.groupValues[2].contains('@')) u.take(600) else null
     }
 
     private fun items(b: JSONObject): List<Pair<JSONObject?, String?>> {
@@ -334,6 +382,13 @@ object Face {
                 "scratch" -> append(b.args.optString("text").ifBlank { "_Empty._" }).append("\n\n")
                 "actions" -> { b.args.optJSONArray("items")?.let { arr -> append((0 until arr.length()).joinToString(" · ") { arr.optJSONObject(it).optString("label") }) }; append("\n\n") }
                 "custom" -> append("_A custom block (an interactive page inside this face)._\n\n")
+                "research" -> append("_Research on \"${b.args.optString("topic")}\": ${b.args.optString("state")}${b.args.optString("error").let { e -> if (e.isNotBlank()) " ($e)" else "" }}._\n\n")
+                "sources" -> { b.args.optJSONArray("items")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let {
+                    append("${i + 1}. [${it.optString("title")}](${it.optString("url")})\n") } }; append("\n") }
+                "image" -> append("![${b.args.optString("caption")}](${b.args.optString("url")})\n\n")
+                "chart" -> { val l = b.args.optJSONArray("labels"); val v = b.args.optJSONArray("values")
+                    if (l != null && v != null) for (i in 0 until l.length()) append("- ${l.optString(i)}: ${Specs.fmt(v.optDouble(i))}${b.args.optString("unit").let { u -> if (u.isNotBlank()) " $u" else "" }}\n")
+                    append("\n") }
                 "collection" -> append("_Live: shows the records in Life OS/Collections/${b.args.optString("name")}._\n\n")
                 "screen" -> append("_Opens the ${screenTitle(b.args.optString("name"))} screen in Life OS._\n\n")
                 else -> append("_Live: shows ${liveName(b.type).lowercase()} from Life OS when opened._\n\n")

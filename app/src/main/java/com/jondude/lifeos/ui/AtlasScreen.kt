@@ -143,6 +143,8 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
         Tasks.refresh(ctx)
         // A need that keeps coming back in what he asks gets one quiet offer of a face. Nothing is built unasked.
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.jondude.lifeos.make.FaceOps.noticeNeeds() } }
+        // Research keeps going on Nexus while the app is closed: pick running jobs back up, and bring in reports from other devices.
+        if (Links.nexus.value == true) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.jondude.lifeos.act.ResearchJobs.sync(ctx) } }
     }
 
     val state = when {
@@ -205,6 +207,9 @@ fun AtlasScreen(ctl: AtlasControl, tick: Int) {
 
             // ── The guided tour, when it's on
             GuideCard(ctl)
+
+            // ── What Atlas is working on right now, and reports that landed while he was away
+            AtWork(made) { com.jondude.lifeos.make.Workshop.showing.value = it }
 
             // ── Anything waiting on an OK
             pending.forEach { rec -> ApprovalCard(rec, onApprove = { h.confirm(); scope.launch { Actions.confirm(ctx, rec) } },
@@ -336,6 +341,32 @@ private fun ChatGlyph(color: Color, size: Dp) {
         drawRoundRect(color, Offset(w * 0.06f, hgt * 0.1f), Size(w * 0.88f, hgt * 0.62f), CornerRadius(w * 0.2f, w * 0.2f), style = Stroke(s))
         drawLine(color, Offset(w * 0.3f, hgt * 0.72f), Offset(w * 0.22f, hgt * 0.92f), s, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.22f, hgt * 0.92f), Offset(w * 0.48f, hgt * 0.72f), s, cap = StrokeCap.Round)
+    }
+}
+
+/** Atlas at work: each research job running on Nexus, live, and each report he hasn't looked at yet. */
+@Composable
+private fun AtWork(made: List<com.jondude.lifeos.make.Made>, open: (String) -> Unit) {
+    val rows = made.filter { it.kind == com.jondude.lifeos.make.Kind.FACE }.mapNotNull { m ->
+        com.jondude.lifeos.make.Research.jobOf(m.specJson)?.let { j -> Triple(m, j.optString("state"), j) }
+    }.filter { (_, st, j) -> st == "working" || (st == "done" && !j.optBoolean("seen", true)) }
+        .sortedByDescending { it.first.updated }.take(3)
+    if (rows.isEmpty()) return
+    val pulse by rememberInfiniteTransition(label = "work").animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "work")
+    Panel(accent = Holo.cyan) {
+        rows.forEach { (m, st, j) ->
+            Row(Modifier.fillMaxWidth().pressable { open(m.id) }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).background(if (st == "working") Holo.cyan.copy(alpha = pulse) else Holo.green, CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(m.title, color = Holo.text, fontFamily = Holo.sans, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(if (st == "working") "Researching · ${j.optString("stage")} · ${j.optInt("sources")} sources read"
+                        else "Report ready · ${j.optInt("sources")} sources", color = Holo.text2, fontFamily = Holo.sans, fontSize = 12.sp, maxLines = 1)
+                }
+                Text("›", color = Holo.text3, fontSize = 18.sp)
+            }
+        }
     }
 }
 

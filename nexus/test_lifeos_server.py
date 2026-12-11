@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 def srv(tmp_path, monkeypatch):
     monkeypatch.setenv("LIFEOS_VAULT", str(tmp_path / "vault"))
     monkeypatch.setenv("LIFEOS_HA_STORE", str(tmp_path / "ha.json"))
+    monkeypatch.setenv("LIFEOS_RESEARCH_DIR", str(tmp_path / "research"))
     monkeypatch.delenv("LIFEOS_TOKEN", raising=False)
     monkeypatch.delenv("ATLAS_TOKEN", raising=False)
     import lifeos_server
@@ -123,3 +124,166 @@ def test_home_assistant_sign_in_and_bridge(srv, monkeypatch):
     c.get("/lifeos/ha/api/")
     assert calls[-1][1]["grant_type"] == "refresh_token" and seen["auth"] == "Bearer a2"
     assert c.get("/lifeos/ha/api/../secrets").status_code in (400, 404)
+
+
+# ---------- Research jobs ----------
+
+def wait(c, jid, until=("done", "failed", "cancelled"), timeout=10):
+    end = time.time() + timeout
+    while time.time() < end:
+        j = c.get(f"/research/{jid}").json()
+        if j["state"] in until:
+            return j
+        time.sleep(0.02)
+    raise AssertionError(f"job {jid} still {j['state']} at {j['stage']}")
+
+
+class FakeHermes:
+    """Answers each research step the way Hermes would, and records what it was asked."""
+    def __init__(self, report=None, sources=None):
+        self.prompts = []
+        self.report = report
+        self.sources = sources
+
+    def __call__(self, jid, prompt, timeout=0):
+        self.prompts.append(prompt)
+        if '"questions"' in prompt and "Don't look anything up yet" in prompt:
+            return 'Here you go:\n```json\n{"title":"Bird cameras","questions":["Which cameras work on family Wi-Fi?","What do they cost?"]}\n```'
+        if '"findings"' in prompt:
+            n = 1 if "Which" in prompt else 2
+            srcs = self.sources if self.sources is not None else [
+                {"title": f"Review {n}", "url": f"https://example.com/review-{n}"},
+                {"title": "Shared guide", "url": "https://example.com/guide"}]
+            return json.dumps({"findings": f"- Finding {n} [1]\n- Also seen in the guide [2]", "sources": srcs})
+        return self.report if self.report is not None else json.dumps({
+            "title": "Bird cameras", "summary": "Two cameras fit; the cheaper one needs a hub.",
+            "blocks": [{"type": "points", "title": "Key points", "items": ["Camera A works on 2.4 GHz [1]", "Camera B is $60 [2]"]},
+                       {"type": "chart", "title": "Price", "kind": "bar", "labels": ["A", "B"], "values": [90, 60], "unit": "$"},
+                       {"type": "image", "url": "https://example.com/a.jpg", "caption": "Camera A"},
+                       {"type": "image", "url": "javascript:alert(1)"},
+                       {"type": "video", "url": "https://example.com/v.mp4"},
+                       {"type": "sources", "items": [{"title": "made up", "url": "https://fake.example"}]}]})
+
+
+@pytest.fixture()
+def research(srv, monkeypatch, tmp_path):
+    monkeypatch.setattr(srv, "own_device", lambda ip: True)
+    monkeypatch.setattr(srv, "RESEARCH_DIR", tmp_path / "research")
+    srv._jobs.clear()
+    return srv
+
+
+def test_a_research_job_reports_progress_and_ends_with_a_report(research, monkeypatch):
+    hermes = FakeHermes()
+    monkeypatch.setattr(research, "run_hermes", hermes)
+    c = TestClient(research.app)
+    r = c.post("/research", json={"topic": "family Wi-Fi bird cameras for my aunt"})
+    assert r.status_code == 200
+    first = r.json()
+    assert first["job_id"] and first["state"] == "working" and first["stages"][0] == "Planning"
+    j = wait(c, first["job_id"])
+    assert j["state"] == "done" and j["stage"] == "Done" and j["title"] == "Bird cameras"
+    assert j["sources"] == 3                     # the guide both steps read counts once
+    rep = j["report"]
+    assert rep["need"] == "family Wi-Fi bird cameras for my aunt" and rep["summary"].startswith("Two cameras")
+    types = [b["type"] for b in rep["blocks"]]
+    assert types == ["text", "chart", "image", "sources"]     # bad image, video and the made-up sources are dropped
+    assert j["blocks"] == 4
+    assert rep["blocks"][0]["text"].startswith("- Camera A")
+    # The sources block is the pages Hermes read, numbered as the findings cite them.
+    assert [s["url"] for s in rep["blocks"][-1]["items"]] == [
+        "https://example.com/review-1", "https://example.com/guide", "https://example.com/review-2"]
+    build = hermes.prompts[-1]
+    assert "Finding 2 [3]" in build and "Also seen in the guide [2]" in build
+    # Every step carries the read-only guard.
+    assert all("Only look things up" in p for p in hermes.prompts)
+    # The report is in the vault too, and listed for any client.
+    md = (research.VAULT / "Life OS" / "Research" / "Bird cameras.md").read_text()
+    assert "# Bird cameras" in md and "[Review 1](https://example.com/review-1)" in md
+    listed = c.get("/research").json()["jobs"]
+    assert listed[0]["job_id"] == first["job_id"] and "report" not in listed[0]
+
+
+def test_a_report_that_isnt_json_falls_back_to_readable_text(research, monkeypatch):
+    monkeypatch.setattr(research, "run_hermes", FakeHermes(report="Short version: get camera A. It works on 2.4 GHz."))
+    c = TestClient(research.app)
+    j = wait(c, c.post("/research", json={"topic": "bird cameras"}).json()["job_id"])
+    assert j["state"] == "done"
+    assert [b["type"] for b in j["report"]["blocks"]] == ["text", "sources"]
+    assert "get camera A" in j["report"]["blocks"][0]["text"] and j["summary"].startswith("Short version")
+
+
+def test_nothing_backed_by_a_source_fails_in_plain_words(research, monkeypatch):
+    monkeypatch.setattr(research, "run_hermes", FakeHermes(sources=[]))
+    c = TestClient(research.app)
+    j = wait(c, c.post("/research", json={"topic": "bird cameras"}).json()["job_id"])
+    assert j["state"] == "failed" and "back up with a source" in j["error"] and j["report"] is None
+
+
+def test_a_worker_failure_is_told_plainly(research, monkeypatch):
+    def broken(jid, prompt, timeout=0):
+        raise research.WorkerError("Couldn't reach Hermes: it isn't on Nexus and the ATLAS hub didn't answer.")
+    monkeypatch.setattr(research, "run_hermes", broken)
+    c = TestClient(research.app)
+    j = wait(c, c.post("/research", json={"topic": "bird cameras"}).json()["job_id"])
+    assert j["state"] == "failed" and j["error"].startswith("Couldn't reach Hermes")
+
+
+def test_cancel_stops_the_job_and_says_so(research, monkeypatch):
+    import threading
+    gate = threading.Event()
+
+    def slow(jid, prompt, timeout=0):
+        gate.wait(5)
+        research._check(jid)
+        return "{}"
+    monkeypatch.setattr(research, "run_hermes", slow)
+    c = TestClient(research.app)
+    jid = c.post("/research", json={"topic": "bird cameras"}).json()["job_id"]
+    r = c.post(f"/research/{jid}/cancel").json()
+    assert r["state"] == "cancelled" and "cancelled" in r["error"]
+    gate.set()
+    time.sleep(0.2)
+    j = c.get(f"/research/{jid}").json()
+    assert j["state"] == "cancelled" and j["report"] is None    # the worker doesn't overwrite a cancel
+
+
+def test_a_follow_up_updates_the_same_report(research, monkeypatch):
+    hermes = FakeHermes()
+    monkeypatch.setattr(research, "run_hermes", hermes)
+    c = TestClient(research.app)
+    first = wait(c, c.post("/research", json={"topic": "bird cameras"}).json()["job_id"])
+    assert c.post("/research", json={"follow_up": "what about battery life?", "base": "nope"}).status_code == 404
+    r = c.post("/research", json={"follow_up": "what about battery life?", "base": first["job_id"]}).json()
+    assert r["topic"] == "bird cameras" and r["base"] == first["job_id"]
+    j = wait(c, r["job_id"])
+    assert j["state"] == "done" and j["title"] == "Bird cameras" and j["note"] == first["note"]
+    assert any("what about battery life?" in p for p in hermes.prompts)
+    assert j["sources"] == 0    # every page it read was already in the report
+    assert len(j["report"]["blocks"][-1]["items"]) == 3
+
+
+def test_jobs_survive_a_restart_and_an_unfinished_one_says_why(research, monkeypatch):
+    monkeypatch.setattr(research, "run_hermes", FakeHermes())
+    c = TestClient(research.app)
+    done = wait(c, c.post("/research", json={"topic": "bird cameras"}).json()["job_id"])
+    stuck = dict(done, id="rstuck", state="working", stage="Reading", report=None)
+    research._save_job(stuck)
+    research._load_jobs()
+    assert c.get(f"/research/{done['job_id']}").json()["report"]["title"] == "Bird cameras"
+    s = c.get("/research/rstuck").json()
+    assert s["state"] == "failed" and "restarted" in s["error"]
+
+
+def test_research_needs_a_topic_and_an_own_device(srv, monkeypatch, tmp_path):
+    monkeypatch.setattr(srv, "RESEARCH_DIR", tmp_path / "research")
+    c = TestClient(srv.app)
+    assert c.post("/research", json={"topic": "x"}).status_code == 403
+    monkeypatch.setattr(srv, "own_device", lambda ip: True)
+    assert c.post("/research", json={"topic": "  "}).status_code == 400
+    assert c.get("/research/missing").status_code == 404
+
+
+def test_json_is_found_inside_chatter(srv):
+    assert srv._json_in('Sure! {"a": {"b": "}"}} and more') == {"a": {"b": "}"}}
+    assert srv._json_in("no json here") is None

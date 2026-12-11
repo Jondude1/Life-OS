@@ -34,6 +34,8 @@ object Prefs {
     var atlasUrlOverride: String get() = s("atlasUrl"); set(v) = put("atlasUrl", v)
     var vaultUrlOverride: String get() = s("vaultUrl"); set(v) = put("vaultUrl", v)
     var token: String get() = s("token"); set(v) = put("token", v)
+    /** Research jobs whose face Jon deleted, so a report from another device doesn't come back after he let it go. */
+    var researchGone: String get() = s("researchGone"); set(v) = put("researchGone", v)
     var ollamaUrl: String get() = s("ollamaUrl").ifBlank { "http://100.65.202.81:11434" }; set(v) = put("ollamaUrl", v)
     var ollamaModel: String get() = s("ollamaModel", "qwen3:8b-ha"); set(v) = put("ollamaModel", v)
     var claudeKey: String get() = s("claudeKey"); set(v) = put("claudeKey", v)
