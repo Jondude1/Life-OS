@@ -1,0 +1,44 @@
+30 issues
+9 Warning GradleDependency
+5 Warning ModifierParameter
+5 Warning HardcodedText
+3 Warning UnusedAttribute
+1 Warning InlinedApi
+1 Warning OldTargetApi
+1 Warning InsecureBaseConfiguration
+1 Warning ObsoleteSdkInt
+1 Information AutoboxingStateCreation
+1 Warning UnusedResources
+1 Warning UselessLeaf
+1 Warning MonochromeLauncherIcon
+---
+Warning InlinedApi src/main/java/com/jondude/lifeos/MainActivity.kt 106 | Field requires API level 33 (current min is 29): `android.Manifest.permission#POST_NOTIFICATIONS`
+Warning OldTargetApi build.gradle.kts 16 | Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os
+Warning UnusedAttribute src/main/res/xml/widget_atlas_info.xml 5 | Attribute `targetCellWidth` is only used in API level 31 and higher (current min is 29)
+Warning UnusedAttribute src/main/res/xml/widget_atlas_info.xml 6 | Attribute `targetCellHeight` is only used in API level 31 and higher (current min is 29)
+Warning UnusedAttribute src/main/res/xml/widget_atlas_info.xml 12 | Attribute `previewLayout` is only used in API level 31 and higher (current min is 29)
+Warning GradleDependency build.gradle.kts 65 | A newer version of androidx.compose:compose-bom than 2024.06.00 is available: 2026.12.00
+Warning GradleDependency build.gradle.kts 69 | A newer version of androidx.activity:activity-compose than 1.9.0 is available: 1.13.0
+Warning GradleDependency build.gradle.kts 70 | A newer version of androidx.core:core-ktx than 1.13.1 is available: 1.19.1
+Warning GradleDependency build.gradle.kts 71 | A newer version of androidx.lifecycle:lifecycle-runtime-ktx than 2.8.2 is available: 2.11.1
+Warning GradleDependency build.gradle.kts 72 | A newer version of androidx.lifecycle:lifecycle-runtime-compose than 2.8.2 is available: 2.11.1
+Warning GradleDependency build.gradle.kts 73 | A newer version of androidx.work:work-runtime-ktx than 2.9.0 is available: 2.12.0
+Warning GradleDependency build.gradle.kts 76 | A newer version of com.google.android.gms:play-services-auth than 21.2.0 is available: 22.0.0
+Warning GradleDependency build.gradle.kts 83 | A newer version of androidx.test:core-ktx than 1.5.0 is available: 1.7.0
+Warning GradleDependency build.gradle.kts 84 | A newer version of androidx.test.ext:junit-ktx than 1.1.5 is available: 1.3.0
+Warning ModifierParameter src/main/java/com/jondude/lifeos/ui/Hud.kt 213 | Modifier parameter should be the first optional parameter
+Warning ModifierParameter src/main/java/com/jondude/lifeos/ui/Theme.kt 162 | Modifier parameter should be the first optional parameter
+Warning ModifierParameter src/main/java/com/jondude/lifeos/ui/Theme.kt 167 | Modifier parameter should be the first optional parameter
+Warning ModifierParameter src/main/java/com/jondude/lifeos/ui/Theme.kt 194 | Modifier parameter should be the first optional parameter
+Warning ModifierParameter src/main/java/com/jondude/lifeos/ui/Theme.kt 328 | Modifier parameter should be the first optional parameter
+Warning InsecureBaseConfiguration src/main/res/xml/network_security_config.xml 9 | Insecure Base Configuration
+Warning ObsoleteSdkInt src/main/res/mipmap-anydpi-v26 None | This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 29. Merge all the resources in this folder into `mipmap-anydpi`.
+Information AutoboxingStateCreation src/main/java/com/jondude/lifeos/ui/Hud.kt 307 | Prefer `mutableFloatStateOf` instead of `mutableStateOf`
+Warning UnusedResources src/main/res/values/colors.xml 3 | The resource `R.color.cyan` appears to be unused
+Warning UselessLeaf src/main/res/layout/widget_atlas.xml 44 | This `FrameLayout` view is unnecessary (no children, no `background`, no `id`, no `style`)
+Warning MonochromeLauncherIcon src/main/res/mipmap-anydpi-v26/ic_launcher.xml 2 | The application adaptive icon is missing a monochrome tag
+Warning HardcodedText src/main/res/layout/widget_atlas.xml 14 | Hardcoded string "ATLAS", should use `@string` resource
+Warning HardcodedText src/main/res/layout/widget_atlas.xml 27 | Hardcoded string "Nothing else today", should use `@string` resource
+Warning HardcodedText src/main/res/layout/widget_atlas.xml 62 | Hardcoded string "Talk", should use `@string` resource
+Warning HardcodedText src/main/res/layout/widget_atlas.xml 75 | Hardcoded string "Idea", should use `@string` resource
+Warning HardcodedText src/main/res/layout/widget_atlas.xml 88 | Hardcoded string "Find", should use `@string` resource
