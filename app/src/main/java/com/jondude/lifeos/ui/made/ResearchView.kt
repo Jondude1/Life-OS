@@ -156,8 +156,14 @@ private fun Working(m: Made, a: JSONObject) {
             Counter("Sources read", sources, Modifier.weight(1f))
             Counter("Blocks built", blocks, Modifier.weight(1f))
         }
-        Plan(a.optJSONArray("plan"), a.optInt("step"), pulse)
-        JustRead(a.optJSONArray("recent"))
+        // The plan and the pages it read sit side by side on a tablet.
+        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.weight(1f)) { Plan(a.optJSONArray("plan"), a.optInt("step"), pulse) }
+            Box(Modifier.weight(1f)) { JustRead(a.optJSONArray("recent")) }
+        } else {
+            Plan(a.optJSONArray("plan"), a.optInt("step"), pulse)
+            JustRead(a.optJSONArray("recent"))
+        }
         a.optString("error").takeIf { it.isNotBlank() }?.let { Body(it, Holo.amber, 14) }
         a.optString("nudge").takeIf { it.isNotBlank() }?.let { Body(it, Holo.text2, 14) }
         Row(verticalAlignment = Alignment.CenterVertically) {
